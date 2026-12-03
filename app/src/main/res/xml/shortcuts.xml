@@ -1,4 +1,5 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- PARKED with Features.INBOX (owner 2026-12-03): restore together with the feature.
     <shortcut android:shortcutId="ask" android:enabled="true" android:icon="@drawable/ic_marksy_ask"
         android:shortcutShortLabel="@string/ask_marksy" android:shortcutLongLabel="@string/ask_marksy">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="com.marksy.os" android:targetClass="com.marksy.os.MainActivity">
@@ -11,6 +12,7 @@
             <extra android:name="com.marksy.os.OPEN" android:value="briefing" />
         </intent>
     </shortcut>
+-->
     <shortcut android:shortcutId="setups" android:enabled="true" android:icon="@drawable/ic_marksy_ask"
         android:shortcutShortLabel="@string/shortcut_setups" android:shortcutLongLabel="@string/shortcut_setups_long">
         <intent android:action="android.intent.action.VIEW" android:targetPackage="com.marksy.os" android:targetClass="com.marksy.os.MainActivity">

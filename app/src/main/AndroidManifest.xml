@@ -6,20 +6,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Coarse only: city-level weather on the Home greeting card. -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- PARKED with Features.INBOX (owner 2026-12-03): Home weather. <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" /> -->
     <!-- Ask Marksy voice questions, recognised in-app via SpeechRecognizer. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- PARKED with Features.INBOX (owner 2026-12-03): Ask Marksy voice. <uses-permission android:name="android.permission.RECORD_AUDIO" /> -->
     <!-- Opt-in Calendar connector: read-only, requested only when the user connects it. -->
-    <uses-permission android:name="android.permission.READ_CALENDAR" />
-    <!-- Posts user-set reminders for captured notifications. -->
+    <!-- PARKED with Features.INBOX (owner 2026-12-03): Calendar connector. <uses-permission android:name="android.permission.READ_CALENDAR" /> -->
+    <!-- Tip, price and IPO alerts the user turns on. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Plan: birthdays read from contacts, read-only, requested only when the user taps "Import birthdays". -->
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- PARKED with Features.INBOX (owner 2026-12-03): Plan birthdays. <uses-permission android:name="android.permission.READ_CONTACTS" /> -->
     <!-- Screen capture of a tip: a mediaProjection foreground service, started only after the user consents each time. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- PARKED with Features.INBOX (owner 2026-12-03): <uses-feature android:name="android.hardware.microphone" android:required="false" /> -->
 
     <!-- Package visibility for "Open in <app>": launcher apps only, not QUERY_ALL_PACKAGES. -->
     <queries>
@@ -27,10 +27,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
-        <!-- Android 11+ hides recognition services unless declared; SpeechRecognizer needs to bind one. -->
+        <!-- PARKED with Features.INBOX (owner 2026-12-03): Ask Marksy voice.
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        -->
     </queries>
 
     <application
@@ -70,10 +71,12 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- PARKED with Features.INBOX (owner 2026-12-03): restore together with the feature.
         <activity
             android:name=".notification.WhatsAppSettingsActivity"
             android:exported="true"
             android:label="WhatsApp Connector Settings" />
+-->
 
         <!-- Upstox holdings sign-in: OAuth in a WebView that catches the redirect itself. -->
         <activity
@@ -119,6 +122,7 @@
             </intent-filter>
         </service>
 
+        <!-- PARKED with Features.INBOX (owner 2026-12-03): restore together with the feature.
         <service
             android:name=".notification.MarksyWhatsAppAccessibilityService"
             android:exported="true"
@@ -131,7 +135,9 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/marksy_whatsapp_accessibility_service" />
         </service>
+-->
 
+        <!-- PARKED with Features.INBOX (owner 2026-12-03): restore together with the feature.
         <service
             android:name=".assistant.AskMarksyTileService"
             android:exported="true"
@@ -142,6 +148,7 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+-->
 
     </application>
 </manifest>
