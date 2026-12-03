@@ -65,6 +65,32 @@ internal object TrustModel {
         ?.let { "Score = $it. " + if (engine) "The floor is the low end of the likely hit rate, from Marksy's own tips only; external sources never count here." else "The floor is the low end of the likely hit rate, so few tips can’t score high." }
         ?: if (t.minimumCompleted > 0) "A score needs ${t.minimumCompleted} closed tips; ${t.completed} so far." else "Not scored yet."
 
+    /** The "Why?" sheet: what the score measures, the sum with this source's numbers, what it rests on and what it misses. */
+    fun why(b: ScorecardBodyDto, engine: Boolean = false): List<Pair<String, String>> {
+        val t = b.trust
+        val c = b.counts
+        val who = if (engine) "Marksy's own picks" else "this source's tips"
+        val measures = "How often $who reached the target before the stop, marked down when losses outweigh gains." +
+            if (engine) " Tips from other sources never count here." else ""
+        val low = t.wilsonLowerBound
+        val quality = t.returnQuality
+        val range = likely(b)
+        val sum = if (t.trustScore == null || low == null || quality == null) {
+            "No score yet. A score needs ${t.minimumCompleted} closed tips and this source has ${t.completed}."
+        } else listOfNotNull(
+            "${c.successful} of ${c.completed} closed tips hit their target: ${whole(c.successful.toDouble() / c.completed.coerceAtLeast(1))}%." +
+                (range?.let { (l, h) -> " From that many tips the true rate is likely $l–$h%, and the score uses the low end, $l%." } ?: ""),
+            "Gains are ${whole(quality)}% of all gains and losses added up, which gives a return factor of ${MarksyFormat.number(returnFactor(quality), 2)} (0.5 + half of ${MarksyFormat.number(quality, 2)}).",
+            "${whole(low)}% × ${MarksyFormat.number(returnFactor(quality), 2)} = ${t.trustScore} out of 100."
+        ).joinToString("\n")
+        fun parts(vararg p: Pair<Int, String>) = p.filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
+        val closed = parts(c.successful to "hit target", c.failed to "hit stop", c.expired to "ran out of time", c.exited to "exited early")
+        val left = parts(c.invalidated to "voided", c.unscorable to "could not be scored", c.dataUnresolved to "missing price data", c.open to "still open")
+        val rests = "${c.completed} closed tips" + (if (closed.isEmpty()) "." else ": $closed.") + if (left.isEmpty()) "" else " Left out: $left."
+        val blind = "Returns ignore trading costs and how the whole market moved. A hit means the source's own target was reached, so small targets are easier to hit. It is a record of the past, not a forecast."
+        return listOf("WHAT IT MEASURES" to measures, "THE SUM" to sum, "WHAT IT RESTS ON" to rests, "WHAT IT DOES NOT TELL YOU" to blind)
+    }
+
     fun delivered(b: ScorecardBodyDto): String? = b.performance.returnRealizationPct?.let { "${pct(it)} of promised" }
 
     private val bySort: Map<TrustSort, Comparator<EntityScorecardDto>> = mapOf(

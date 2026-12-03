@@ -52,6 +52,28 @@ class TrustModelTest {
         assertNull(TrustModel.hitLine(body()))
     }
 
+    // V1: every score explains itself, with this source's own numbers and what the score leaves out.
+    @Test
+    fun theWhySheetShowsTheSumWithThisSourcesNumbersAndWhatIsLeftOut() {
+        val b = ScorecardBodyDto(
+            ScorecardCountsDto(230, 12, 74, 120, 16, 210, 0, 5, 3, 0),
+            ScorecardPerformanceDto(null, null, 35.24, null, null, null, null, null, null),
+            ScorecardTrustDto(23, 210, 10, 0.290949, 0.5612, 5)
+        )
+        val why = TrustModel.why(b).toMap()
+        assertEquals(listOf("WHAT IT MEASURES", "THE SUM", "WHAT IT RESTS ON", "WHAT IT DOES NOT TELL YOU"), TrustModel.why(b).map { it.first })
+        assertEquals(
+            "74 of 210 closed tips hit their target: 35%. From that many tips the true rate is likely 29–42%, and the score uses the low end, 29%.\n" +
+                "Gains are 56% of all gains and losses added up, which gives a return factor of 0.78 (0.5 + half of 0.56).\n29% × 0.78 = 23 out of 100.",
+            why["THE SUM"]
+        )
+        assertEquals("210 closed tips: 74 hit target, 120 hit stop, 16 ran out of time. Left out: 5 voided, 3 could not be scored, 12 still open.", why["WHAT IT RESTS ON"])
+        org.junit.Assert.assertTrue(TrustModel.why(b, engine = true).first().second.startsWith("How often Marksy's own picks reached the target"))
+        val unscored = TrustModel.why(ScorecardBodyDto(ScorecardCountsDto(6, 2, 1, 3, 0, 4, 0, 0, 0, 0), b.performance, ScorecardTrustDto(null, 4, 10, null, null, 0))).toMap()
+        assertEquals("No score yet. A score needs 10 closed tips and this source has 4.", unscored["THE SUM"])
+        assertEquals("4 closed tips: 1 hit target, 3 hit stop. Left out: 2 still open.", unscored["WHAT IT RESTS ON"])
+    }
+
     @Test
     fun theScoreLineNamesTheFloorAndTheReturnFactorTheScoreMultiplies() {
         val t = ScorecardTrustDto(22, 210, 10, 0.290949, 0.5612, 0)

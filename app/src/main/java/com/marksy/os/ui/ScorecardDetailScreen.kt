@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -171,6 +173,22 @@ private fun ScoreCard(d: ScorecardDetailDto) {
         }
         Text(TrustModel.scoreWhy(b.trust, engine = d.card.engine == true), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         HitRateBand(d)
+        var why by remember { mutableStateOf(false) }
+        MarksyButton("Why this score?", onClick = { why = true }, style = MarksyButtonStyle.Text)
+        if (why) MarksyBottomSheet(onDismissRequest = { why = false }) {
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide),
+                verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
+            ) {
+                Text("Why ${score?.toString() ?: "no score"}", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
+                TrustModel.why(b, engine = d.card.engine == true).forEach { (label, text) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+                        Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
+                        Text(text, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
+                    }
+                }
+            }
+        }
     }
 }
 
