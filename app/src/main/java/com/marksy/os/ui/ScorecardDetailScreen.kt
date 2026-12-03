@@ -276,21 +276,29 @@ private fun ReturnsCard(series: List<SeriesPointDto>) {
             LegendLine(tint, dashed = false, "delivered")
             LegendLine(MarksyTheme.TextSecondary, dashed = true, "promised")
         }
-        Canvas(Modifier.fillMaxWidth().height(MarksySize.ChartMini)) {
-            val (lo, hi) = ScorecardGraphics.bounds(realised, promised)
-            val pad = MarksyDraw.Inset.toPx()
-            fun at(p: Pair<Float, Float>) = Offset(p.first * size.width, pad + p.second * (size.height - 2 * pad))
-            fun line(pts: List<Offset>) = Path().apply { pts.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
-            val zero = at(0f to ScorecardGraphics.chartPoints(listOf(0.0), lo, hi).first().second).y
-            drawLine(MarksyTheme.Divider, Offset(0f, zero), Offset(size.width, zero), MarksyDraw.Hairline.toPx())
-            drawPath(line(ScorecardGraphics.chartPoints(promised, lo, hi).map(::at)), MarksyTheme.TextSecondary, style = Stroke(MarksyDraw.Fine.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dash.toPx(), MarksyDraw.DashGap.toPx()))))
-            drawPath(line(ScorecardGraphics.chartPoints(realised, lo, hi).map(::at)), tint, style = Stroke(MarksyDraw.Line.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
+        ReturnLines(realised, promised, tint)
+    }
+}
+
+/** Two percent series over their zero line: [solid] in [tint] over a dashed [dashed]; also Test this's money over time. */
+@Composable
+internal fun ReturnLines(
+    solid: List<Double>, dashed: List<Double>, tint: Color, height: Dp = MarksySize.ChartMini, dashedColor: Color = MarksyTheme.TextSecondary
+) {
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        val (lo, hi) = ScorecardGraphics.bounds(solid, dashed)
+        val pad = MarksyDraw.Inset.toPx()
+        fun at(p: Pair<Float, Float>) = Offset(p.first * size.width, pad + p.second * (size.height - 2 * pad))
+        fun line(pts: List<Offset>) = Path().apply { pts.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
+        val zero = at(0f to ScorecardGraphics.chartPoints(listOf(0.0), lo, hi).first().second).y
+        drawLine(MarksyTheme.Divider, Offset(0f, zero), Offset(size.width, zero), MarksyDraw.Hairline.toPx())
+        drawPath(line(ScorecardGraphics.chartPoints(dashed, lo, hi).map(::at)), dashedColor, style = Stroke(MarksyDraw.Fine.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dash.toPx(), MarksyDraw.DashGap.toPx()))))
+        drawPath(line(ScorecardGraphics.chartPoints(solid, lo, hi).map(::at)), tint, style = Stroke(MarksyDraw.Line.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 @Composable
-private fun LegendLine(color: Color, dashed: Boolean, label: String) {
+internal fun LegendLine(color: Color, dashed: Boolean, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
         Canvas(Modifier.size(MarksyDraw.Swatch, MarksyDraw.Tick)) {
             drawLine(

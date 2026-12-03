@@ -322,6 +322,8 @@ class MainActivity : ComponentActivity() {
         var showGatewaySettings by rememberSaveable { mutableStateOf(false) }
         var showUpstox by rememberSaveable { mutableStateOf(false) }
         var showPractice by rememberSaveable { mutableStateOf(false) }
+        var testThis by rememberSaveable { mutableStateOf<String?>(null) }
+        var testThisName by rememberSaveable { mutableStateOf<String?>(null) }
         // Ask moved off the bottom bar (Plan took its slot); it opens from the ✦ header icon.
         var showAsk by rememberSaveable { mutableStateOf(false) }
         var planView by rememberSaveable { mutableStateOf(com.marksy.os.ui.PlanViews.first()) }
@@ -383,7 +385,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // System back / swipe: close an open sub-screen, else return to Home, else exit.
-        val hostOpen = showTimeline || showCalendar || showInsights || showRules || showDigest || showGatewaySettings || showLearning || showMemory || showHealth || showValidation || showBriefing || showUpstox || showAsk || showPlan || showPractice
+        val hostOpen = showTimeline || showCalendar || showInsights || showRules || showDigest || showGatewaySettings || showLearning || showMemory || showHealth || showValidation || showBriefing || showUpstox || showAsk || showPlan || showPractice || testThis != null
         // Loading Gemma takes seconds; start when Ask opens so the first question isn't the one that waits.
         LaunchedEffect(showAsk) {
             val gemma = com.marksy.os.ai.MediaPipeGemmaBackend.ID
@@ -409,6 +411,7 @@ class MainActivity : ComponentActivity() {
                 showDigest -> showDigest = false
                 showUpstox -> showUpstox = false
                 showPractice -> showPractice = false
+                testThis != null -> testThis = null
                 showGatewaySettings -> showGatewaySettings = false
                 selectedTab != homeTab -> selectedTab = homeTab
             }
@@ -437,6 +440,7 @@ class MainActivity : ComponentActivity() {
             showDigest -> "Digest"
             showUpstox -> "Upstox"
             showPractice -> "Practice"
+            testThis != null -> "Test this"
             showGatewaySettings -> "Account"
             showAsk -> "Ask"
             showPlan -> "Plan"
@@ -456,6 +460,7 @@ class MainActivity : ComponentActivity() {
         val portfolioNote by com.marksy.os.ui.PortfolioChrome.note.collectAsStateWithLifecycle()
         val titleNote = when {
             showPlan -> planView
+            testThis != null -> "On past prices"
             hostOpen -> null
             onWatchlist -> com.marksy.os.ui.watchlistLabel(watchView, watchlists, watchItems)
             selectedTab == 2 && marketTabName == MarketTab.STOCKS.name -> marketSymbol
@@ -486,7 +491,7 @@ class MainActivity : ComponentActivity() {
         // origin: a tab index, "ask" or "briefing".
         fun openStockFrom(symbol: String, origin: String) {
             stockReturn = origin; stockReturnMarketTab = marketTabName; stockTrail = emptyList()
-            showAsk = false; showBriefing = false; showTimeline = false; showCalendar = false; showInsights = false; showDigest = false
+            showAsk = false; showBriefing = false; showTimeline = false; showCalendar = false; showInsights = false; showDigest = false; testThis = null
             marketTabName = MarketTab.STOCKS.name; marketSymbol = symbol; stockQuery = symbol; selectedTab = 2
         }
         fun stockOrigin() = when { showAsk -> "ask"; showBriefing -> "briefing"; else -> selectedTab.toString() }
@@ -507,6 +512,10 @@ class MainActivity : ComponentActivity() {
         val practiceRequested by com.marksy.os.ui.PracticeNav.portfolio
         LaunchedEffect(practiceRequested) {
             if (practiceRequested) { showAsk = false; showBriefing = false; showUpstox = false; showPractice = true; com.marksy.os.ui.PracticeNav.portfolio.value = false }
+        }
+        val testRequested by com.marksy.os.ui.TestThisNav.stock
+        LaunchedEffect(testRequested) {
+            testRequested?.let { (symbol, name) -> testThis = symbol; testThisName = name; com.marksy.os.ui.TestThisNav.stock.value = null }
         }
         fun stockBack() {
             val previous = stockTrail.lastOrNull()
@@ -592,7 +601,7 @@ class MainActivity : ComponentActivity() {
                         showTimeline = false; showCalendar = false; showInsights = false
                         showRules = false; showDigest = false; showGatewaySettings = false
                         showLearning = false; showMemory = false; showHealth = false; showValidation = false; showBriefing = false; showUpstox = false; showAsk = false; showPlan = false
-                        showPractice = false
+                        showPractice = false; testThis = null
                     }
                     Column(Modifier.fillMaxWidth().background(MarksyTheme.Surface)) {
                     Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -664,7 +673,7 @@ class MainActivity : ComponentActivity() {
                                 showTimeline = false; showCalendar = false; showInsights = false
                                 showRules = false; showDigest = false; showGatewaySettings = false
                                 showLearning = false; showMemory = false; showHealth = false; showValidation = false; showBriefing = false; showUpstox = false; showAsk = false; showPlan = false
-                                showPractice = false
+                                showPractice = false; testThis = null
                                 stockReturn = null; stockTrail = emptyList()
                                 // Watchlist always opens on the fullest list.
                                 if (index == 2) watchView = ""
@@ -736,6 +745,7 @@ class MainActivity : ComponentActivity() {
                 )
                 showUpstox -> UpstoxScreen(upstoxStore, padding) { upstoxVersion++ }
                 showPractice -> com.marksy.os.ui.PracticePortfolioScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, padding)
+                testThis != null -> com.marksy.os.ui.TestThisScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, testThis.orEmpty(), testThisName, padding)
                 showGatewaySettings -> Column(Modifier.fillMaxSize().background(MarksyTheme.Background)) {
                     LoginScreen(
                         authRepository = remember { MarksyContainer.authRepository(applicationContext) },
