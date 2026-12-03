@@ -265,10 +265,16 @@ private fun TrustRow(
             TrustModel.factors(b.trust)?.let { Kv("Score", it) }
             TrustModel.delivered(b)?.let { Kv("Returns delivered", it) }
             best?.let { Kv("Best horizon", it) }
-            Text(
-                "Full record ›", color = MarksyTheme.PrimaryEmerald, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                modifier = Modifier.align(Alignment.End).clip(MarksyShape.Chip).clickable(role = Role.Button, onClick = onOpen).padding(vertical = MarksySpace.Tight)
-            )
+            var why by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("Why this score?" to { why = true }, "Full record ›" to onOpen).forEach { (label, tap) ->
+                    Text(
+                        label, color = MarksyTheme.PrimaryEmerald, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.clip(MarksyShape.Chip).clickable(role = Role.Button, onClick = tap).padding(vertical = MarksySpace.Tight)
+                    )
+                }
+            }
+            if (why) WhyScoreSheet(b, engine = e.engine == true) { why = false }
         }
     }
 }

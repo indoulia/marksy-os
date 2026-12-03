@@ -36,6 +36,7 @@ import com.marksy.os.market.LedgerCalls
 import com.marksy.os.market.LedgerTipDto
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
+import com.marksy.os.market.ScorecardBodyDto
 import com.marksy.os.market.ScorecardDetailDto
 import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
@@ -175,17 +176,23 @@ private fun ScoreCard(d: ScorecardDetailDto) {
         HitRateBand(d)
         var why by remember { mutableStateOf(false) }
         MarksyButton("Why this score?", onClick = { why = true }, style = MarksyButtonStyle.Text)
-        if (why) MarksyBottomSheet(onDismissRequest = { why = false }) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide),
-                verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
-            ) {
-                Text("Why ${score?.toString() ?: "no score"}", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
-                TrustModel.why(b, engine = d.card.engine == true).forEach { (label, text) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-                        Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
-                        Text(text, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
-                    }
+        if (why) WhyScoreSheet(b, engine = d.card.engine == true) { why = false }
+    }
+}
+
+/** A source's score explained with its own numbers. */
+@Composable
+internal fun WhyScoreSheet(b: ScorecardBodyDto, engine: Boolean, onDismiss: () -> Unit) {
+    MarksyBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide),
+            verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
+        ) {
+            Text("Why ${b.trust.trustScore?.toString() ?: "no score"}", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
+            TrustModel.why(b, engine).forEach { (label, text) ->
+                Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+                    Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
+                    Text(text, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
                 }
             }
         }
