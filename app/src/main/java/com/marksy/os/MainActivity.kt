@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
         ))
         // Inbox off: Trading is the home tab and the Inbox slot only ever shows Captured tips.
         val inbox = Features.INBOX
-        val homeTab = if (inbox) 0 else 3
+        val homeTab = 0
         LaunchedEffect(Unit) {
             repository.stripStoredMarkup()
             repository.reclassifyIfClassifierChanged(getSharedPreferences("marksy_classifier", MODE_PRIVATE))
@@ -437,7 +437,8 @@ class MainActivity : ComponentActivity() {
             showGatewaySettings -> "Account"
             showAsk -> "Ask"
             showPlan -> "Plan"
-            selectedTab == 1 -> "Inbox"
+            selectedTab == 0 && !inbox -> "Marksy"
+            selectedTab == 1 -> if (inbox) "Inbox" else "Captured"
             selectedTab == 2 -> "Market"
             selectedTab == 3 -> "Trading"
             selectedTab == 4 -> "Trust"
@@ -513,7 +514,7 @@ class MainActivity : ComponentActivity() {
                 else -> { marketSymbol = null; stockQuery = ""; marketTabName = MarketTab.OVERVIEW.name }
             }
         }
-        val onHome = selectedTab == 0 && !hostOpen
+        val onHome = inbox && selectedTab == 0 && !hostOpen
 
         // Live prices from the user's own Upstox token over one WebSocket, open only while the app
         // is in the foreground; screens just watch the keys they show.
@@ -642,9 +643,9 @@ class MainActivity : ComponentActivity() {
                     containerColor = MarksyTheme.Surface,
                     contentColor = MarksyTheme.TextSecondary
                 ) {
-                    (if (inbox) tabs.indices.toList() else listOf(2, 3, 4, 1)).forEach { index ->
+                    (if (inbox) tabs.indices.toList() else listOf(0, 2, 3, 4)).forEach { index ->
                         val icon = tabs[index].second
-                        val label = if (!inbox && index == 1) "Captured" else tabs[index].first
+                        val label = tabs[index].first
                         // A header page (Plan, Ask, Timeline…) covers the tab, so no tab shows as current.
                         val current = selectedTab == index && !hostOpen
                         NavigationBarItem(
@@ -767,6 +768,14 @@ class MainActivity : ComponentActivity() {
                     onStatus = { item, status -> lifecycleScope.launch { plan.setStatus(item.id, status) } },
                     contactsAccess = contactsGranted,
                     onImportBirthdays = { contactsPermission.launch(Manifest.permission.READ_CONTACTS) }
+                )
+                selectedTab == 0 && !inbox -> com.marksy.os.ui.TradingHomeScreen(
+                    repository = remember { MarksyContainer.marketIntelligence(applicationContext) }, market = market, liveIndices = upstoxLive, padding = padding,
+                    onOpenTrading = { selectedTab = 3 },
+                    onOpenMarket = { marketTabName = MarketTab.OVERVIEW.name; selectedTab = 2 },
+                    onOpenCaptured = { selectedTab = 1 },
+                    onOpenIpos = { marketTabName = MarketTab.IPOS.name; selectedTab = 2 },
+                    onOpenSettings = { selectedTab = tabs.size }
                 )
                 selectedTab == 0 -> MarksyRefreshBox(marketRefresh, Modifier.fillMaxSize().padding(padding)) { DashboardScreen(
                     snapshot = homeSnapshot,
