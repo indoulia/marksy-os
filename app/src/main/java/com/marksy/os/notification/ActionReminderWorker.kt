@@ -50,6 +50,7 @@ class AndroidActionPlatform(private val context: Context) : ActionPlatform {
 
 class ActionReminderWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
+        if (!com.marksy.os.Features.INBOX) return Result.success()
         val actionId = inputData.getLong(KEY_ACTION_ID, -1L).takeIf { it > 0 } ?: return Result.failure()
         val state = MarksyContainer.actions(applicationContext).completeReminder(actionId) { _, event ->
             post(actionId, event?.title?.ifBlank { null } ?: "Marksy reminder", event?.sourceName.orEmpty())

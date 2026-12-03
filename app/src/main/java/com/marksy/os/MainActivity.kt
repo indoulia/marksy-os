@@ -239,13 +239,16 @@ class MainActivity : ComponentActivity() {
             repository, learning, learningSettings, actionRepository,
             ContextGraph(MarksyContainer.database(applicationContext).contextGraphDao())
         ))
+        // Inbox off: Trading is the home tab and the Inbox slot only ever shows Captured tips.
+        val inbox = Features.INBOX
+        val homeTab = if (inbox) 0 else 3
         LaunchedEffect(Unit) {
             repository.stripStoredMarkup()
             repository.reclassifyIfClassifierChanged(getSharedPreferences("marksy_classifier", MODE_PRIVATE))
             // Newly trading rows are PENDING; hand them to delivery now rather than at the next periodic run.
             TradingDeliveryScheduler.requestImmediateDelivery(applicationContext)
             // Dues captured before Plan existed (or reclassified just now) become reminders; idempotent by dedupe key.
-            runCatching {
+            if (inbox) runCatching {
                 plan.revalidate { repository.event(it) }
                 plan.backfill(repository.inCategory("REMINDERS"))
                 plan.rescheduleAll()
@@ -287,8 +290,8 @@ class MainActivity : ComponentActivity() {
         val todayDigest = remember(inboxEvents) { DailyDigestModel.build(inboxEvents) }
         val askConversation = remember { mutableStateListOf<AskExchange>() }
 
-        var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-        var inboxFilterName by rememberSaveable { mutableStateOf(SmartInboxModel.Filter.ALL.name) }
+        var selectedTab by rememberSaveable { mutableIntStateOf(homeTab) }
+        var inboxFilterName by rememberSaveable { mutableStateOf(if (inbox) SmartInboxModel.Filter.ALL.name else com.marksy.os.ui.InboxCapturedFilter) }
         var tradingFilter by rememberSaveable { mutableStateOf(TradingFilters.first()) }
         var openScope by rememberSaveable { mutableStateOf(com.marksy.os.ui.OpenScope.ALL) }
         var historyScope by rememberSaveable { mutableStateOf(com.marksy.os.ui.HistoryScope.ALL) }
@@ -343,7 +346,7 @@ class MainActivity : ComponentActivity() {
         val captureActions = com.marksy.os.ui.rememberCaptureActions(showCaptureNotice)
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         LaunchedEffect(pendingEventId, inboxEvents) {
-            val id = pendingEventId ?: return@LaunchedEffect
+            val id = pendingEventId?.takeIf { inbox } ?: return@LaunchedEffect
             inboxEvents.firstOrNull { it.id == id }?.let { openEvent(it); pendingEventId = null }
         }
         // Inbox swipes act on a whole thread; one undo restores every row of it.
@@ -388,8 +391,8 @@ class MainActivity : ComponentActivity() {
                 if (ai.refresh().any { (info, state) -> info.id == gemma && state == com.marksy.os.ai.ModelState.READY }) ai.prepare(gemma)
             }
         }
-        LaunchedEffect(openPlanRequest) { if (openPlanRequest) { showAsk = false; showPlan = true; planView = com.marksy.os.ui.PlanViews.first(); openPlanRequest = false } }
-        BackHandler(enabled = hostOpen || selectedTab != 0) {
+        LaunchedEffect(openPlanRequest) { if (openPlanRequest) { showAsk = false; showPlan = inbox; planView = com.marksy.os.ui.PlanViews.first(); openPlanRequest = false } }
+        BackHandler(enabled = hostOpen || selectedTab != homeTab) {
             when {
                 showAsk -> showAsk = false
                 showPlan -> showPlan = false
@@ -405,7 +408,7 @@ class MainActivity : ComponentActivity() {
                 showDigest -> showDigest = false
                 showUpstox -> showUpstox = false
                 showGatewaySettings -> showGatewaySettings = false
-                selectedTab != 0 -> selectedTab = 0
+                selectedTab != homeTab -> selectedTab = homeTab
             }
         }
         val tabs = listOf(
@@ -457,7 +460,7 @@ class MainActivity : ComponentActivity() {
             // Overview, Updates: the section name, so every Market page carries its green label.
             selectedTab == 2 -> MarketTab.entries.firstOrNull { it.name == marketTabName }?.label
             selectedTab == 3 -> com.marksy.os.ui.tradingTitleNote(tradingFilter, picksScan, openScope, historyScope)
-            selectedTab == 1 && inboxFilterName == com.marksy.os.ui.InboxCapturedFilter -> capturedNote
+            selectedTab == 1 && (!inbox || inboxFilterName == com.marksy.os.ui.InboxCapturedFilter) -> capturedNote
             selectedTab == 4 -> com.marksy.os.ui.trustTitleNote(scorecardQuery, trustEcho)
             selectedTab == 1 -> com.marksy.os.ui.inboxTitleNote(inboxSummary, inboxFilterName)
             else -> null
@@ -485,8 +488,8 @@ class MainActivity : ComponentActivity() {
         fun stockOrigin() = when { showAsk -> "ask"; showBriefing -> "briefing"; else -> selectedTab.toString() }
         LaunchedEffect(pendingOpen) {
             when (pendingOpen) {
-                OPEN_ASK -> showAsk = true
-                OPEN_BRIEFING -> { showAsk = false; showBriefing = true }
+                OPEN_ASK -> showAsk = inbox
+                OPEN_BRIEFING -> { showAsk = false; showBriefing = inbox }
                 OPEN_SETUPS -> { showAsk = false; showBriefing = false; tradingFilter = com.marksy.os.ui.TradingSetupsFilter; selectedTab = 3 }
                 OPEN_IPOS -> { showAsk = false; showBriefing = false; marketTabName = MarketTab.IPOS.name; selectedTab = 2 }
                 OPEN_FOLLOWING -> {
@@ -612,7 +615,7 @@ class MainActivity : ComponentActivity() {
                                         it, color = MarksyTheme.PrimaryEmerald, style = if (tabPage) MarksyType.Lead else MarksyType.Caption,
                                         fontWeight = FontWeight.SemiBold, maxLines = if (tabPage) 1 else 2,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                        modifier = Modifier.let { m -> if (selectedTab == 1 && inboxFilterName == com.marksy.os.ui.InboxCapturedFilter) m.clickable { showCaptureHealth = true } else m }
+                                        modifier = Modifier.let { m -> if (selectedTab == 1 && (!inbox || inboxFilterName == com.marksy.os.ui.InboxCapturedFilter)) m.clickable { showCaptureHealth = true } else m }
                                     )
                                     titleSub?.let { s -> Text(s, color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                                 }
@@ -623,8 +626,9 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.ListGap), verticalAlignment = Alignment.CenterVertically) {
-                            HeaderIconBadge(icon = Icons.Default.AutoAwesome, contentDescription = "Ask Marksy") { closeSubScreens(); showAsk = true }
-                            HeaderIconBadge(icon = Icons.Default.EventNote, contentDescription = "Plan") { closeSubScreens(); showPlan = true }
+                            // Ask answers from the inbox, so it is parked with it.
+                            if (inbox) HeaderIconBadge(icon = Icons.Default.AutoAwesome, contentDescription = "Ask Marksy") { closeSubScreens(); showAsk = true }
+                            if (inbox) HeaderIconBadge(icon = Icons.Default.EventNote, contentDescription = "Plan") { closeSubScreens(); showPlan = true }
                             HeaderIconBadge(icon = Icons.Default.Person, contentDescription = "Profile & settings") { closeSubScreens(); selectedTab = tabs.size }
                         }
                     }
@@ -638,7 +642,9 @@ class MainActivity : ComponentActivity() {
                     containerColor = MarksyTheme.Surface,
                     contentColor = MarksyTheme.TextSecondary
                 ) {
-                    tabs.forEachIndexed { index, (label, icon) ->
+                    (if (inbox) tabs.indices.toList() else listOf(2, 3, 4, 1)).forEach { index ->
+                        val icon = tabs[index].second
+                        val label = if (!inbox && index == 1) "Captured" else tabs[index].first
                         // A header page (Plan, Ask, Timeline…) covers the tab, so no tab shows as current.
                         val current = selectedTab == index && !hostOpen
                         NavigationBarItem(
@@ -654,7 +660,7 @@ class MainActivity : ComponentActivity() {
                                 selectedTab = index
                             },
                             icon = {
-                                if (index == 1 && inboxSummary.needsYou > 0) {
+                                if (inbox && index == 1 && inboxSummary.needsYou > 0) {
                                     BadgedBox(badge = {
                                         Badge(containerColor = MarksyTheme.Negative, contentColor = MarksyTheme.TextPrimary) { Text("${inboxSummary.needsYou}", style = MarksyType.Caption) }
                                     }) { Icon(icon, contentDescription = "$label, ${inboxSummary.needsYou} need you", modifier = Modifier.size(MarksySize.IconLarge)) }
@@ -737,9 +743,9 @@ class MainActivity : ComponentActivity() {
                     onAction = { a ->
                         showAsk = false
                         when (a.page) {
-                            AskMarksy.Page.HOME -> selectedTab = 0
-                            AskMarksy.Page.INBOX -> { inboxFilterName = a.arg ?: SmartInboxModel.Filter.ALL.name; selectedTab = 1 }
-                            AskMarksy.Page.PLAN -> { planView = a.arg ?: com.marksy.os.ui.PlanViews.first(); showPlan = true }
+                            AskMarksy.Page.HOME -> selectedTab = homeTab
+                            AskMarksy.Page.INBOX -> { if (inbox) inboxFilterName = a.arg ?: SmartInboxModel.Filter.ALL.name; selectedTab = 1 }
+                            AskMarksy.Page.PLAN -> if (inbox) { planView = a.arg ?: com.marksy.os.ui.PlanViews.first(); showPlan = true }
                             AskMarksy.Page.TRADING -> {
                                 val (view, scope) = com.marksy.os.ui.tradingRoute(a.arg)
                                 tradingFilter = view; scope?.let { historyScope = it }; selectedTab = 3
@@ -790,9 +796,9 @@ class MainActivity : ComponentActivity() {
                     onAddReminder = { addingPlan = true },
                     modifier = Modifier.fillMaxSize()
                 ) }
-                selectedTab == 1 && inboxFilterName == com.marksy.os.ui.InboxCapturedFilter -> com.marksy.os.ui.CapturedInboxView(
+                selectedTab == 1 && (!inbox || inboxFilterName == com.marksy.os.ui.InboxCapturedFilter) -> com.marksy.os.ui.CapturedInboxView(
                     capturedEvents, padding,
-                    onFilterSelected = { inboxFilterName = it },
+                    onFilterSelected = { if (inbox) inboxFilterName = it },
                     onOpenStock = { openStockFrom(it, "1") },
                     onRetry = { id -> vm.retryDelivery(id) { TradingDeliveryScheduler.requestImmediateDelivery(applicationContext) } },
                     onSendNow = { TradingDeliveryScheduler.requestImmediateDelivery(applicationContext) },
@@ -1026,6 +1032,7 @@ class MainActivity : ComponentActivity() {
     watchItems: List<com.marksy.os.data.local.WatchlistItemEntity>,
     padding: PaddingValues
 ) {
+    val inbox = Features.INBOX
     var showClear by remember { mutableStateOf(false) }
     var managingWatchlists by remember { mutableStateOf(false) }
     var showZonePicker by remember { mutableStateOf(false) }
@@ -1034,7 +1041,7 @@ class MainActivity : ComponentActivity() {
     val signedInUserId = remember { com.marksy.os.gateway.AuthSessionStore(AppContext.get()).signedInUserId() }
     MarksyList(Modifier.background(MarksyTheme.Background).padding(padding)) {
         item {
-            Text("Rules, daily digest, insights and local data controls.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+            Text(if (inbox) "Rules, daily digest, insights and local data controls." else "Account, connections and local data.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         }
         item {
             // Profile Banner Card
@@ -1053,8 +1060,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        item { SettingsCard("Daily Digest", "TODAY", "Summary of today's notifications, built on this device.") { MarksyButton("Open Daily Digest", onClick = openDigest) } }
-        item {
+        if (inbox) item { SettingsCard("Daily Digest", "TODAY", "Summary of today's notifications, built on this device.") { MarksyButton("Open Daily Digest", onClick = openDigest) } }
+        if (inbox) item {
             val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
             var pulseOn by remember { mutableStateOf(com.marksy.os.pulse.MarksyPulse.enabled(context)) }
             val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
@@ -1071,21 +1078,21 @@ class MainActivity : ComponentActivity() {
                 )
             })
         }
-        item { SettingsCard("Daily Briefing", "LOCAL", "Morning, evening and overnight briefings built only from your notifications.") { MarksyButton("Open Briefing", onClick = openBriefing) } }
+        if (inbox) item { SettingsCard("Daily Briefing", "LOCAL", "Morning, evening and overnight briefings built only from your notifications.") { MarksyButton("Open Briefing", onClick = openBriefing) } }
         item {
             SettingsCard(
                 "Upstox market data",
                 when { upstoxConnected -> "LIVE"; upstoxConfigured -> "SAVED"; else -> "OFF" },
-                if (upstoxConfigured) "Live NIFTY / BANK NIFTY on Home from your own Upstox token." else "Add your Upstox Analytics Token to see live index prices on Home."
+                if (upstoxConfigured) "Live prices from your own Upstox token." else "Add your Upstox Analytics Token to see live prices."
             ) {
                 MarksyButton(if (upstoxConfigured) "Manage Upstox" else "Connect Upstox", onClick = openUpstox)
             }
         }
-        item { SettingsCard("Marksy Health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open Health", onClick = openHealth) } }
-        item { SettingsCard("30-day validation", "LOCAL", "Automatically collected accuracy, reliability and resource metrics.") { MarksyButton("Open Validation", onClick = openValidation) } }
-        item { SettingsCard("Rules & Automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open Rules", onClick = openRules) } }
-        item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage Access" else "Open Access", onClick = openAccess) } }
-        item { SettingsCard("WhatsApp connector", if (whatsappAccess) "ON" else "OPTIONAL", "Reads visible WhatsApp accessibility text for watchlist contacts.") { MarksyButton(if (whatsappAccess) "Manage Connector" else "Set Up Connector", onClick = openWhatsAppAccess) } }
+        if (inbox) item { SettingsCard("Marksy Health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open Health", onClick = openHealth) } }
+        if (inbox) item { SettingsCard("30-day validation", "LOCAL", "Automatically collected accuracy, reliability and resource metrics.") { MarksyButton("Open Validation", onClick = openValidation) } }
+        if (inbox) item { SettingsCard("Rules & Automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open Rules", onClick = openRules) } }
+        item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (!inbox) "Marksy reads tip messages only. Anything that is not a tip is ignored and not stored." else if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage Access" else "Open Access", onClick = openAccess) } }
+        if (inbox) item { SettingsCard("WhatsApp connector", if (whatsappAccess) "ON" else "OPTIONAL", "Reads visible WhatsApp accessibility text for watchlist contacts.") { MarksyButton(if (whatsappAccess) "Manage Connector" else "Set Up Connector", onClick = openWhatsAppAccess) } }
         item {
             SettingsCard(
                 "Marksy Account",
@@ -1095,18 +1102,18 @@ class MainActivity : ComponentActivity() {
                 MarksyButton(if (signedInUserId != null) "Manage Account" else "Sign In", onClick = openGatewaySettings)
             }
         }
-        item {
+        if (inbox) item {
             val (first, second) = WorldClockSettings.zones.value
             val now = java.time.ZonedDateTime.now()
             SettingsCard("World clock", "${ClockZones.abbreviation(now.withZoneSameInstant(first))} / ${ClockZones.abbreviation(now.withZoneSameInstant(second))}", "Home shows ${ClockZones.cityName(first)} and ${ClockZones.cityName(second)}. Open the clocks to change either zone or convert a time.") {
                 MarksyButton("Open World Clock", onClick = { showZonePicker = true })
             }
         }
-        item { SettingsCard("Insights", "LOCAL", "Review notification patterns and attention levels.") { MarksyButton("Open Insights", onClick = openInsights) } }
-        item { SettingsCard("Timeline", "LOCAL", "Review meaningful events chronologically.") { MarksyButton("Open Timeline", onClick = openTimeline) } }
-        item { SettingsCard("Calendar", "LOCAL", "Browse retained notification history by day.") { MarksyButton("Open Calendar", onClick = openCalendar) } }
+        if (inbox) item { SettingsCard("Insights", "LOCAL", "Review notification patterns and attention levels.") { MarksyButton("Open Insights", onClick = openInsights) } }
+        if (inbox) item { SettingsCard("Timeline", "LOCAL", "Review meaningful events chronologically.") { MarksyButton("Open Timeline", onClick = openTimeline) } }
+        if (inbox) item { SettingsCard("Calendar", "LOCAL", "Browse retained notification history by day.") { MarksyButton("Open Calendar", onClick = openCalendar) } }
         item { SettingsCard("Watchlists", "${watchlists.size} LISTS", "Delete a watchlist and the stocks in it.") { MarksyButton("Manage Watchlists", onClick = { managingWatchlists = true }) } }
-        item { SettingsCard("Local data", "7d / 30d", "Notifications expire after 7 days; trading events retained 30 days.") { MarksyButton(if (clearing) "Clearing…" else "Clear All Data", onClick = { showClear = true }, enabled = !clearing, color = MarksyTheme.Negative) } }
+        item { SettingsCard("Local data", "7d / 30d", if (inbox) "Notifications expire after 7 days; trading events retained 30 days." else "Captured tips are kept for 30 days.") { MarksyButton(if (clearing) "Clearing…" else "Clear All Data", onClick = { showClear = true }, enabled = !clearing, color = MarksyTheme.Negative) } }
     }
     if (showZonePicker) com.marksy.os.ui.TimeZoneConverterDialog { showZonePicker = false }
     if (managingWatchlists) com.marksy.os.ui.ManageWatchlistsDialog(watchlist, watchlists, watchItems) { managingWatchlists = false }

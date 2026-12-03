@@ -45,10 +45,13 @@ object MarksyContainer {
             intelligence = EventIntelligencePipeline(db.notificationEventDao(), graph = ContextGraph(db.contextGraphDao())),
             onTradingCaptured = onTradingCaptured,
             onStored = { event ->
-                runCatching { plan(app).captureFromEvent(event) }
+                if (com.marksy.os.Features.INBOX) runCatching { plan(app).captureFromEvent(event) }
                 captureGateway(app).onNotificationStored(event)
             },
-            chatAllowList = { com.marksy.os.notification.WhatsAppSenderWatchlist.get(app) }
+            chatAllowList = { com.marksy.os.notification.WhatsAppSenderWatchlist.get(app) },
+            tipFilter = if (com.marksy.os.Features.INBOX) null else { event ->
+                com.marksy.os.gateway.CaptureGate.looksLikeTip(event.sourcePackage, event.category, event.title, event.body) || captureGateway(app).needsSourceView(event)
+            }
         )
     }
 

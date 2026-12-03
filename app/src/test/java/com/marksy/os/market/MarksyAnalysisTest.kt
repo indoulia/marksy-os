@@ -21,8 +21,9 @@ class MarksyAnalysisTest {
     // User: "unreadable" — raw fractions, 8-decimal strings and model versions instead of a few clear numbers.
     @Test fun analysisReadsAsGaugesFactsAndPlainLines() {
         val a = MarksyAnalysis.from(jsl)
-        assertEquals("63% probability · 83% confidence · Low trust", a.summary)
-        assertEquals(listOf("63%", "83%", "42%"), a.gauges.map { it.value })
+        // Owner 2026-12-03: the probability is an unmeasured BASELINE-001 number, so it is not shown.
+        assertEquals("83% confidence · Low trust", a.summary)
+        assertEquals(listOf("Confidence" to "83%", "Trust" to "42%"), a.gauges.map { it.label to it.value })
         assertEquals("Upside" to "+5.38%", a.facts.first())
         assertEquals("Technical" to "+2.99% vs 20-day avg · volume 2.44× avg · ATR 3.48%", a.signals.first())
         assertEquals(listOf("Recent performance verdict not conclusive"), a.reasons)

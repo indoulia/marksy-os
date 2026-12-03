@@ -126,7 +126,9 @@ class IngestionPipeline(
     private val onStored: suspend (NotificationEventEntity) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     /** The chat and SMS allow-list when it is cheap to read; null leaves that check to delivery. */
-    private val chatAllowList: () -> Set<String>? = { null }
+    private val chatAllowList: () -> Set<String>? = { null },
+    /** Tips-only capture: a row is stored only when this accepts it; null stores everything. */
+    private val tipFilter: ((NotificationEventEntity) -> Boolean)? = null
 ) {
     sealed class Result {
         data class Stored(val eventId: Long) : Result()
@@ -134,6 +136,8 @@ class IngestionPipeline(
         /** Same notification re-posted with new content; the stored row was updated. */
         data class Updated(val eventId: Long) : Result()
         data object Empty : Result()
+        /** Not a tip while capture is tips-only: nothing was stored or counted. */
+        data object Ignored : Result()
         data class Failed(val reason: String) : Result()
     }
 
@@ -163,6 +167,9 @@ class IngestionPipeline(
                 }
                 val body = if (raw.replaceOnUpdate) raw.body else NotificationTextExtractor.merge(existing.body, raw.body)
                 val title = raw.title.ifBlank { existing.title }
+                if (tipFilter != null && !tipFilter(existing) &&
+                    !tipFilter(existing.copy(title = title, body = body, category = NotificationClassifier.classify(raw.sourcePackage, title, body).category.name))
+                ) return Result.Ignored
                 if (body == existing.body && title == existing.title) {
                     // A pull connector re-sending an unchanged record is a refresh, not a duplicate capture.
                     if (!raw.replaceOnUpdate) metrics.count(Metric.DUPLICATE, *scopes)
@@ -198,6 +205,7 @@ class IngestionPipeline(
                 deliveryState = if (queued) DeliveryState.PENDING.name else DeliveryState.NOT_APPLICABLE.name,
                 chatGroup = raw.groupConversation
             )
+            if (tipFilter?.invoke(base) == false) return Result.Ignored
             val applied = RuleApplication.apply(rules(), base)
             val id = dao.insert(applied.event)
             if (id == -1L) {

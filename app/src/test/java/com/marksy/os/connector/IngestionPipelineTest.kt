@@ -329,4 +329,46 @@ class IngestionPipelineTest {
         assertTrue(second is IngestionPipeline.Result.Stored && second.eventId != first.eventId)
         assertEquals("Headline one", db.notificationEventDao().getById(first.eventId)!!.body)
     }
+
+    // Owner 2026-12-03: tips only. A message that is not a tip leaves no row and no counter; a tip is captured as before.
+    @Test
+    fun tipsOnlyStoresNothingButTips() = runBlocking {
+        val dao = db.notificationEventDao()
+        val tipsOnly = IngestionPipeline(
+            dao, db.connectorDao(), metrics, { rules }, null, EventIntelligencePipeline(dao, ZoneOffset.UTC),
+            onTradingCaptured = { trading++ }, clock = { t0 + 500 },
+            tipFilter = { CaptureGate.looksLikeTip(it.sourcePackage, it.category, it.title, it.body) }
+        )
+        val ignored = listOf(
+            raw("com.snapwork.hdfc", "k1", "Debited", "Rs 500 debited. UPI Ref 426712345678"),
+            raw("com.whatsapp", "w1", "Mom", "Reached home"),
+            raw("com.zerodha.kite3", "z2", "Order executed", "BUY INFY at 1500"),
+            raw("org.telegram.messenger", "g0", "Swing Group", "Good morning all").copy(groupConversation = true)
+        )
+        ignored.forEach { assertEquals(IngestionPipeline.Result.Ignored, tipsOnly.ingest(it)) }
+        assertEquals(0, dao.findInRange(0, Long.MAX_VALUE, 10).size)
+        assertTrue(counters().isEmpty())
+        assertEquals(0, trading)
+
+        val broker = tipsOnly.ingest(raw("com.zerodha.kite3", "z1", "Research call", "BUY INFY CMP 1500 SL 1450 TGT 1600")) as IngestionPipeline.Result.Stored
+        assertEquals("PENDING", dao.getById(broker.eventId)!!.deliveryState)
+        // A group that was only chatter has no row; the tip it gains is still captured.
+        val group = tipsOnly.ingest(raw("org.telegram.messenger", "g0", "Swing Group", "Good morning all\nBUY TATASTEEL CMP 152 SL 147 TGT 162").copy(groupConversation = true))
+        assertTrue(group is IngestionPipeline.Result.Stored)
+        assertEquals(2, trading)
+        assertEquals(2, dao.findInRange(0, Long.MAX_VALUE, 10).size)
+    }
+
+    // A row stored before the switch is left as it is: non-tip follow-ups are not folded into it.
+    @Test
+    fun tipsOnlyLeavesAnOlderNonTipRowAlone() = runBlocking {
+        val dao = db.notificationEventDao()
+        val old = (pipeline.ingest(raw("com.whatsapp", "w1", "Mom", "Reached home")) as IngestionPipeline.Result.Stored).eventId
+        val tipsOnly = IngestionPipeline(
+            dao, db.connectorDao(), metrics, { rules }, null, null, clock = { t0 + 500 },
+            tipFilter = { CaptureGate.looksLikeTip(it.sourcePackage, it.category, it.title, it.body) }
+        )
+        assertEquals(IngestionPipeline.Result.Ignored, tipsOnly.ingest(raw("com.whatsapp", "w1", "Mom", "Reached home\nCall me")))
+        assertEquals("Reached home", dao.getById(old)!!.body)
+    }
 }

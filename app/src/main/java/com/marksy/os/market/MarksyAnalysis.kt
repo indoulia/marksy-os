@@ -21,7 +21,7 @@ object MarksyAnalysis {
     private val alpha = Regex("""\s*\(?alpha (-?\d*\.?\d+)\)?""", RegexOption.IGNORE_CASE)
 
     fun from(o: JSONObject): View {
-        val probability = fraction(o, "probability")
+        val probability = if (com.marksy.os.Features.PROBABILITY_GAUGE) fraction(o, "probability") else null
         val confidence = fraction(o, "confidence")
         val trust = fraction(o, "trustScore")
         val quality = o.text("trustQuality")?.let(::words)

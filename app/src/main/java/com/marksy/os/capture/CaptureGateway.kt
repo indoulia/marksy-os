@@ -56,6 +56,9 @@ class CaptureGateway(
     private val planner = NotificationCapturePlanner(registry)
 
     /** Called from IngestionPipeline.onStored; returns the new workflow id for a teaser or redacted notification. */
+    /** A teaser or redacted alert from a capture source: the tip is behind it, so the row is kept. */
+    fun needsSourceView(event: NotificationEventEntity): Boolean = planner.plan(event) is NotificationCapturePlan.NeedsSourceView
+
     suspend fun onNotificationStored(event: NotificationEventEntity): Long? {
         val plan = planner.plan(event)
         if (plan !is NotificationCapturePlan.NeedsSourceView) {

@@ -62,7 +62,7 @@ object MarksyPulse {
     }
 
     suspend fun update(context: Context) {
-        if (!enabled(context)) return
+        if (!com.marksy.os.Features.INBOX || !enabled(context)) return
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val now = System.currentTimeMillis()
         val dayStart = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()

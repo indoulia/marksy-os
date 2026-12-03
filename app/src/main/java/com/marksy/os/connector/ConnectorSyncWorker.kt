@@ -27,6 +27,7 @@ object SyncConnectors {
 /** Background sync so connectors keep working with no screen open and across process death. */
 class ConnectorSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        if (!com.marksy.os.Features.INBOX) return@withContext Result.success()
         val outcomes = syncAll(SyncConnectors.syncer(applicationContext), SyncConnectors.all(applicationContext))
         if (shouldRetry(outcomes, runAttemptCount)) Result.retry() else Result.success()
     }

@@ -5,11 +5,13 @@ import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.marksy.os.Features
 import com.marksy.os.connector.ConnectorRegistry
 import com.marksy.os.connector.IngestionPipeline
 import com.marksy.os.connector.RawCapture
 import com.marksy.os.data.MarksyContainer
 import com.marksy.os.data.RetentionScheduler
+import com.marksy.os.gateway.CaptureGate
 import com.marksy.os.gateway.CaptureStore
 import com.marksy.os.gateway.TradingDeliveryScheduler
 import com.marksy.os.intelligence.EventIntelligenceWorker
@@ -75,6 +77,10 @@ class MarksyNotificationListenerService : NotificationListenerService() {
         val text = NotificationTextExtractor.extract(extras)
         if (title.isBlank() && text.isBlank()) return
         val isChat = CaptureMedium.of(packageName).isChat
+        // Tips only: a chat message that is not a tip is dropped here, before its sender names are recorded.
+        if (isChat && !Features.INBOX &&
+            !CaptureGate.looksLikeTip(packageName, NotificationClassifier.classify(packageName, title, text).category.name, title, text)
+        ) return
         // Read on this thread (extras must not be held across a suspension); recorded on the launch below.
         val senders = if (isChat) NotificationTextExtractor.senders(extras) else emptyList()
         OriginalAppLauncher.remember(sbn)

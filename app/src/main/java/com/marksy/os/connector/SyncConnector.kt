@@ -148,7 +148,7 @@ class ConnectorSyncer(
                 is IngestionPipeline.Result.Stored -> added++
                 is IngestionPipeline.Result.Updated -> updated++
                 IngestionPipeline.Result.Duplicate -> unchanged++
-                IngestionPipeline.Result.Empty -> rejected++
+                IngestionPipeline.Result.Empty, IngestionPipeline.Result.Ignored -> rejected++
                 is IngestionPipeline.Result.Failed -> failed++
             }
         }

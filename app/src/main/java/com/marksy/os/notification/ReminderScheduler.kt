@@ -76,7 +76,7 @@ object ReminderScheduler {
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val eventId = ReminderScheduler.eventId(inputData)
-        if (eventId < 0) return Result.success()
+        if (eventId < 0 || !com.marksy.os.Features.INBOX) return Result.success()
         val dao = MarksyContainer.database(applicationContext).notificationEventDao()
         val event = dao.findById(eventId) ?: return Result.success()
         ReminderScheduler.post(
