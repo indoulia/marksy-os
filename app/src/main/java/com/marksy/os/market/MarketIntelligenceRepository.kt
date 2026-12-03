@@ -120,6 +120,20 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun markAlertRead(id: Long): MarketDataState<Unit> = fetch(ledger = true) { it.markAlertRead(id) }
 
+    suspend fun practiceAccount(): MarketDataState<PracticeAccountDto> = fetch(practice = true) { it.practiceAccount() }
+
+    suspend fun practiceHoldings(): MarketDataState<List<PracticeHoldingDto>> = fetch(practice = true) { it.practiceHoldings() }
+
+    suspend fun practiceOrders(cursor: String? = null): MarketDataState<PracticeOrderPageDto> = fetch(practice = true) { it.practiceOrders(cursor) }
+
+    /** Retrying with the same [idempotencyKey] returns the first answer; it never places or fills twice. */
+    suspend fun placePracticeOrder(order: PracticeOrderRequest, idempotencyKey: String): MarketDataState<PracticeOrderDto> =
+        fetch(practice = true) { it.placePracticeOrder(order, idempotencyKey) }
+
+    suspend fun cancelPracticeOrder(orderId: String): MarketDataState<PracticeOrderDto> = fetch(practice = true) { it.cancelPracticeOrder(orderId) }
+
+    suspend fun resetPractice(): MarketDataState<PracticeAccountDto> = fetch(practice = true) { it.resetPractice() }
+
     private val incompleteRange = MarketDataState.Error("Pick a start and an end date")
 
     // 4b review M1: the ledger screens word a session or access failure; signed out or 401 is the existing sign-in state.
@@ -152,6 +166,7 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
     private suspend fun <T> fetch(
         emptyCheck: (T) -> Boolean = { false },
         ledger: Boolean = false,
+        practice: Boolean = false,
         call: suspend (MarketApiClient) -> T
     ): MarketDataState<T> {
         val activeClient = client ?: return MarketDataState.Unavailable
@@ -162,9 +177,10 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: IOException) {
-                (if (ledger) ledgerCopy(error) else null) ?: MarketDataState.Error(error.message ?: "Market data unavailable")
+                if (practice) PracticeCopy.of(error)
+                else (if (ledger) ledgerCopy(error) else null) ?: MarketDataState.Error(error.message ?: "Market data unavailable")
             } catch (error: JSONException) {
-                MarketDataState.Error(error.message ?: "Market data unavailable")
+                if (practice) PracticeCopy.of(error) else MarketDataState.Error(error.message ?: "Market data unavailable")
             }
         }
     }

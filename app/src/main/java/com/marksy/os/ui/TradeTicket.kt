@@ -26,10 +26,16 @@ enum class TradeSide { BUY, SELL }
 /** What the ticket opens with; [target]/[stop] are Marksy's levels when the trade comes from a call. */
 data class TradeIntent(val symbol: String, val side: TradeSide, val price: Double?, val target: Double? = null, val stop: Double? = null)
 
+/** Every order ticket opens here: in Practice the paper-money ticket, which never reaches a broker or Upstox. */
+@Composable
+fun TradeTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
+    if (com.marksy.os.practice.PracticeMode.on) PracticeTicketSheet(intent, onDismiss) else RealTicketSheet(intent, onDismiss)
+}
+
 /** Order ticket preview. Marksy can't place orders yet, so the final button only says so; nothing leaves the device. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TradeTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
+private fun RealTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
     var side by remember(intent) { mutableStateOf(intent.side) }
     var product by remember { mutableStateOf("Delivery") }
     var type by remember { mutableStateOf("Market") }

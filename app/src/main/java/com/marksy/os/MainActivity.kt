@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
         var showBriefing by rememberSaveable { mutableStateOf(false) }
         var showGatewaySettings by rememberSaveable { mutableStateOf(false) }
         var showUpstox by rememberSaveable { mutableStateOf(false) }
+        var showPractice by rememberSaveable { mutableStateOf(false) }
         // Ask moved off the bottom bar (Plan took its slot); it opens from the ✦ header icon.
         var showAsk by rememberSaveable { mutableStateOf(false) }
         var planView by rememberSaveable { mutableStateOf(com.marksy.os.ui.PlanViews.first()) }
@@ -382,7 +383,7 @@ class MainActivity : ComponentActivity() {
         }
 
         // System back / swipe: close an open sub-screen, else return to Home, else exit.
-        val hostOpen = showTimeline || showCalendar || showInsights || showRules || showDigest || showGatewaySettings || showLearning || showMemory || showHealth || showValidation || showBriefing || showUpstox || showAsk || showPlan
+        val hostOpen = showTimeline || showCalendar || showInsights || showRules || showDigest || showGatewaySettings || showLearning || showMemory || showHealth || showValidation || showBriefing || showUpstox || showAsk || showPlan || showPractice
         // Loading Gemma takes seconds; start when Ask opens so the first question isn't the one that waits.
         LaunchedEffect(showAsk) {
             val gemma = com.marksy.os.ai.MediaPipeGemmaBackend.ID
@@ -407,6 +408,7 @@ class MainActivity : ComponentActivity() {
                 showRules -> showRules = false
                 showDigest -> showDigest = false
                 showUpstox -> showUpstox = false
+                showPractice -> showPractice = false
                 showGatewaySettings -> showGatewaySettings = false
                 selectedTab != homeTab -> selectedTab = homeTab
             }
@@ -434,6 +436,7 @@ class MainActivity : ComponentActivity() {
             showRules -> "Rules"
             showDigest -> "Digest"
             showUpstox -> "Upstox"
+            showPractice -> "Practice"
             showGatewaySettings -> "Account"
             showAsk -> "Ask"
             showPlan -> "Plan"
@@ -501,6 +504,10 @@ class MainActivity : ComponentActivity() {
             pendingOpen = null
         }
         LaunchedEffect(pendingSymbol) { pendingSymbol?.let { openStockFrom(it, stockOrigin()); pendingSymbol = null } }
+        val practiceRequested by com.marksy.os.ui.PracticeNav.portfolio
+        LaunchedEffect(practiceRequested) {
+            if (practiceRequested) { showAsk = false; showBriefing = false; showUpstox = false; showPractice = true; com.marksy.os.ui.PracticeNav.portfolio.value = false }
+        }
         fun stockBack() {
             val previous = stockTrail.lastOrNull()
             val origin = stockReturn
@@ -585,6 +592,7 @@ class MainActivity : ComponentActivity() {
                         showTimeline = false; showCalendar = false; showInsights = false
                         showRules = false; showDigest = false; showGatewaySettings = false
                         showLearning = false; showMemory = false; showHealth = false; showValidation = false; showBriefing = false; showUpstox = false; showAsk = false; showPlan = false
+                        showPractice = false
                     }
                     Column(Modifier.fillMaxWidth().background(MarksyTheme.Surface)) {
                     Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
@@ -627,6 +635,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.ListGap), verticalAlignment = Alignment.CenterVertically) {
+                            if (com.marksy.os.practice.PracticeMode.on) com.marksy.os.ui.PracticePill { closeSubScreens(); selectedTab = tabs.size }
                             // Ask answers from the inbox, so it is parked with it.
                             if (inbox) HeaderIconBadge(icon = Icons.Default.AutoAwesome, contentDescription = "Ask Marksy") { closeSubScreens(); showAsk = true }
                             if (inbox) HeaderIconBadge(icon = Icons.Default.EventNote, contentDescription = "Plan") { closeSubScreens(); showPlan = true }
@@ -655,6 +664,7 @@ class MainActivity : ComponentActivity() {
                                 showTimeline = false; showCalendar = false; showInsights = false
                                 showRules = false; showDigest = false; showGatewaySettings = false
                                 showLearning = false; showMemory = false; showHealth = false; showValidation = false; showBriefing = false; showUpstox = false; showAsk = false; showPlan = false
+                                showPractice = false
                                 stockReturn = null; stockTrail = emptyList()
                                 // Watchlist always opens on the fullest list.
                                 if (index == 2) watchView = ""
@@ -725,6 +735,7 @@ class MainActivity : ComponentActivity() {
                     onEventSelected = openEvent
                 )
                 showUpstox -> UpstoxScreen(upstoxStore, padding) { upstoxVersion++ }
+                showPractice -> com.marksy.os.ui.PracticePortfolioScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, padding)
                 showGatewaySettings -> Column(Modifier.fillMaxSize().background(MarksyTheme.Background)) {
                     LoginScreen(
                         authRepository = remember { MarksyContainer.authRepository(applicationContext) },
@@ -775,7 +786,8 @@ class MainActivity : ComponentActivity() {
                     onOpenMarket = { marketTabName = MarketTab.OVERVIEW.name; selectedTab = 2 },
                     onOpenCaptured = { selectedTab = 1 },
                     onOpenIpos = { marketTabName = MarketTab.IPOS.name; selectedTab = 2 },
-                    onOpenSettings = { selectedTab = tabs.size }
+                    onOpenSettings = { selectedTab = tabs.size },
+                    onOpenPractice = { showPractice = true }
                 )
                 selectedTab == 0 -> MarksyRefreshBox(marketRefresh, Modifier.fillMaxSize().padding(padding)) { DashboardScreen(
                     snapshot = homeSnapshot,
@@ -1081,6 +1093,19 @@ class MainActivity : ComponentActivity() {
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MarksyTheme.TextMuted, modifier = Modifier.size(MarksySize.IconLarge))
                 }
             }
+        }
+        item {
+            val practice = com.marksy.os.practice.PracticeMode.on
+            SettingsCard(
+                "Mode", "",
+                if (practice) "Practice money, ₹1,00,000. Orders are pretend: they fill at your live Upstox price or the official end-of-day price, less costs. Nothing reaches your broker."
+                else "Real orders are not available yet. Your Upstox account stays read-only.",
+                trailing = {
+                    com.marksy.os.ui.MarksySegmented(listOf("Practice", "Real"), if (practice) "Practice" else "Real", {
+                        com.marksy.os.practice.PracticeMode.set(if (it == "Practice") com.marksy.os.practice.TradingMode.PRACTICE else com.marksy.os.practice.TradingMode.REAL)
+                    })
+                }
+            )
         }
         if (inbox) item { SettingsCard("Daily Digest", "TODAY", "Summary of today's notifications, built on this device.") { MarksyButton("Open Daily Digest", onClick = openDigest) } }
         if (inbox) item {
