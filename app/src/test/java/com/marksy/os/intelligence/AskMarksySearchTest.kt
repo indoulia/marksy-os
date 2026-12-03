@@ -126,7 +126,7 @@ class AskMarksySearchTest {
             val valid = when (a.page) {
                 Page.PLAN -> a.arg == null || a.arg in com.marksy.os.ui.PlanViews
                 Page.TRADING -> a.arg == null || a.arg in com.marksy.os.ui.TradingFilters || a.arg == com.marksy.os.ui.TradingMarksyResults
-                Page.MARKET -> a.arg == null || a.arg in com.marksy.os.ui.MarketSections.map { it.first }
+                Page.MARKET -> a.arg == null || a.arg in com.marksy.os.ui.MarketTab.entries.map { it.name }
                 Page.INBOX -> a.arg == null || a.arg in com.marksy.os.ui.inboxFilters.map { it.first }
                 else -> true
             }

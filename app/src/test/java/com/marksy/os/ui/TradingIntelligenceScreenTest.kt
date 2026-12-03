@@ -280,7 +280,7 @@ class TradingIntelligenceScreenTest {
 
         compose.onNodeWithContentDescription("Close filters").assertIsDisplayed()
         compose.onNodeWithContentDescription("Add screenshot").assertIsDisplayed()
-        compose.onNodeWithText("Captured tips").assertIsDisplayed()
+        if (com.marksy.os.Features.INBOX) compose.onNodeWithText("Captured tips").assertIsDisplayed()
     }
 
     // Prod 2026-10-15: KIRLOSBROS predictions 2003 and 2004 share ledger tip 46 (2004's own tip is its MERGED_DUPLICATE follower).

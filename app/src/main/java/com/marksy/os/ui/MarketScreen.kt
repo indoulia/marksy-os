@@ -32,7 +32,7 @@ import com.marksy.os.market.MarketIntelligenceRepository
 enum class MarketTab(val label: String) { OVERVIEW("Overview"), WATCHLIST("Watchlist"), PORTFOLIO("Portfolio"), STOCKS("Stocks"), IPOS("IPOs"), UPDATES("Updates") }
 
 /** Market's section filter, shared with WatchlistScreen (shown for WATCHLIST); STOCKS only hosts stock detail. */
-val MarketSections = MarketTab.entries.filter { it != MarketTab.STOCKS }.map { it.name to it.label }
+val MarketSections = MarketTab.entries.filter { it != MarketTab.STOCKS && (com.marksy.os.Features.INBOX || it != MarketTab.UPDATES) }.map { it.name to it.label }
 
 /** Section and symbol are hoisted so the Stocks search can sit in the app header. */
 @Composable
@@ -61,7 +61,7 @@ fun MarketScreen(
     onOpenSetups: () -> Unit = {},
     onOpenScorecard: (com.marksy.os.market.ScorecardSource) -> Unit = {}
 ) {
-    val tab = MarketTab.entries.firstOrNull { it.name == tabName } ?: MarketTab.OVERVIEW
+    val tab = MarketTab.entries.firstOrNull { it.name == tabName && (com.marksy.os.Features.INBOX || it != MarketTab.UPDATES) } ?: MarketTab.OVERVIEW
 
     BackHandler(enabled = selectedSymbol != null) { onSymbolBack() }
     // The open stock's trade ticket defaults, refreshed as its price and Marksy call load.

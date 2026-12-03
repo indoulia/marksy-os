@@ -71,7 +71,7 @@ fun CapturedInboxView(
     Box(Modifier.fillMaxSize().background(MarksyTheme.Background).padding(padding).consumeWindowInsets(padding)) {
         CapturedList(events, stackBy, show, query, onOpenStock, onRetry, onSendNow, onAllowBackground, showHealth, onHealthDismiss, inbox, fetchTip)
         OneHandControls(
-            filters = inboxFilters,
+            filters = if (com.marksy.os.Features.INBOX) inboxFilters else emptyList(),
             selectedFilter = InboxCapturedFilter,
             onFilterSelected = onFilterSelected,
             searchQuery = query,

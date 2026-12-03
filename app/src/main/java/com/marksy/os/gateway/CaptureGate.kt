@@ -123,6 +123,10 @@ object CaptureGate {
         }
     }
 
+    /** Tips-only capture: the text reads as a call, whoever sent it and whether or not it may be sent on. */
+    fun looksLikeTip(sourcePackage: String, category: String, title: String, body: String): Boolean =
+        textKeep(CaptureMedium.of(sourcePackage), category, title, body) == null
+
     /** Lines added to a local row are their own capture only if they queue alone and the thread holds no own order, holding, code or option. */
     fun requeuesOnUpdate(
         sourcePackage: String, category: String, chatGroup: Boolean?, title: String, thread: String, added: String, chatAllowList: Set<String>? = null

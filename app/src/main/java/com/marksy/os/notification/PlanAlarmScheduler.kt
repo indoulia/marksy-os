@@ -97,6 +97,7 @@ class PlanAlarmScheduler(context: Context, private val clock: () -> Long = Syste
 
 class PlanAlarmWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        if (!com.marksy.os.Features.INBOX) return Result.success()
         val id = inputData.getLong(PlanAlarmScheduler.KEY_ITEM_ID, -1L)
         val item = MarksyContainer.database(applicationContext).planItemDao().get(id) ?: return Result.success()
         if (item.status != PlanStatus.DONE.name) PlanAlarmScheduler.post(applicationContext, item, System.currentTimeMillis())
