@@ -8,7 +8,7 @@ import java.math.BigDecimal
 import java.time.Instant
 
 // Practice mode (marksy-api docs/practice-mode.md): money arrives as decimal strings and stays exact.
-private fun JSONObject.decimalOrNull(name: String): BigDecimal? = textOrNull(name)?.let { runCatching { BigDecimal(it) }.getOrNull() }
+internal fun JSONObject.decimalOrNull(name: String): BigDecimal? = textOrNull(name)?.let { runCatching { BigDecimal(it) }.getOrNull() }
 private fun JSONObject.decimal(name: String): BigDecimal = decimalOrNull(name) ?: throw JSONException("Practice answer has no $name")
 
 data class PracticeAccountDto(

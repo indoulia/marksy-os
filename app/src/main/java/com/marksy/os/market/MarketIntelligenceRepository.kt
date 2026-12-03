@@ -134,6 +134,8 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun resetPractice(): MarketDataState<PracticeAccountDto> = fetch(practice = true) { it.resetPractice() }
 
+    suspend fun ruleBacktest(request: RuleBacktestRequest): MarketDataState<RuleBacktestDto> = fetch(backtest = true) { it.ruleBacktest(request) }
+
     private val incompleteRange = MarketDataState.Error("Pick a start and an end date")
 
     // 4b review M1: the ledger screens word a session or access failure; signed out or 401 is the existing sign-in state.
@@ -167,6 +169,7 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
         emptyCheck: (T) -> Boolean = { false },
         ledger: Boolean = false,
         practice: Boolean = false,
+        backtest: Boolean = false,
         call: suspend (MarketApiClient) -> T
     ): MarketDataState<T> {
         val activeClient = client ?: return MarketDataState.Unavailable
@@ -178,9 +181,10 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
                 throw cancellation
             } catch (error: IOException) {
                 if (practice) PracticeCopy.of(error)
+                else if (backtest) RuleBacktestCopy.of(error)
                 else (if (ledger) ledgerCopy(error) else null) ?: MarketDataState.Error(error.message ?: "Market data unavailable")
             } catch (error: JSONException) {
-                if (practice) PracticeCopy.of(error) else MarketDataState.Error(error.message ?: "Market data unavailable")
+                if (practice) PracticeCopy.of(error) else if (backtest) RuleBacktestCopy.of(error) else MarketDataState.Error(error.message ?: "Market data unavailable")
             }
         }
     }

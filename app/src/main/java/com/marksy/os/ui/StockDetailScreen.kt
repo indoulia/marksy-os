@@ -85,6 +85,7 @@ fun StockDetailScreen(
         // Channels are listed only with a call here, but every engine is, so an engine-only box needs a tip.
         val calls = instrument?.calls?.takeIf { c -> c.engines.any { it.tips.isNotEmpty() } || c.channels.isNotEmpty() }
         calls?.let { c -> item(key = "calls") { CallsBox(c, live.quote?.lastPrice, analysis, onOpenTip, followed, onToggleFollow) } }
+        (instrument?.symbol ?: symbol)?.let { s -> item(key = "test-this") { TestThisPill(s, instrument?.companyName) } }
         live.note?.let { note -> item { Text(note, color = MarksyTheme.TextMuted, style = MarksyType.Meta) } }
         val levels = LedgerCalls.chartLevels(LedgerCalls.leadingMarksyCall(instrument?.calls))
         if (live.quote != null || live.candles != null) item { ChartCard(live, range, onRangeSelected, levels, minutes, onMinutesSelected) }

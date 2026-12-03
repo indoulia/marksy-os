@@ -58,6 +58,8 @@ interface MarketApiClient {
     suspend fun placePracticeOrder(order: PracticeOrderRequest, idempotencyKey: String): PracticeOrderDto = throw MarketApiException("Practice is not supported")
     suspend fun cancelPracticeOrder(orderId: String): PracticeOrderDto = throw MarketApiException("Practice is not supported")
     suspend fun resetPractice(): PracticeAccountDto = throw MarketApiException("Practice is not supported")
+    /** Test this: one pre-set rule on one stock's past official daily prices (`/me/rule-backtest`); reads only. */
+    suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = throw MarketApiException("Test this is not supported")
 }
 
 /** [status] is the HTTP status, or 401 when no session exists, so a screen can word the failure instead of showing it. */
@@ -215,6 +217,8 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
         PracticeOrderDto.parse(execute("$base/me/practice/orders/${encode(orderId)}/cancel", method = "POST").getJSONObject("data"))
 
     override suspend fun resetPractice(): PracticeAccountDto = PracticeAccountDto.parse(execute("$base/me/practice/reset", method = "POST").getJSONObject("data"))
+
+    override suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = RuleBacktestDto.parse(getData("$base/me/rule-backtest?${request.query()}"))
 
     private fun query(filter: String) = if (filter.isEmpty()) "" else "?$filter"
 
