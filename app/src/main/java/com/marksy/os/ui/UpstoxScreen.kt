@@ -212,6 +212,9 @@ private fun LiveAccountCard(
             }
         }
         Text("Quotes, holdings, positions, funds and today's orders. This side never places orders.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+        var guide by remember { mutableStateOf(false) }
+        MarksyButton("How to get your tokens", { guide = true }, style = MarksyButtonStyle.Text)
+        if (guide) TokenGuideDialog { guide = false }
         SecretField(draft, UpstoxField.ANALYTICS_TOKEN, if (saved.hasAnalytics) "Saved · paste or import to replace" else "Paste or import your Analytics Token", onEdit)
         if (saved.hasAnalytics) {
             val exp = saved.analyticsExpiresAt
@@ -334,6 +337,52 @@ private suspend fun checkAnalyticsToken(token: String): TokenCheck = try {
     throw e
 } catch (e: Exception) {
     TokenCheck.UNREACHABLE
+}
+
+/** Plain steps for the two Upstox tokens; keep in step with docs/UPSTOX-SETUP.md. */
+internal object UpstoxTokenGuide {
+    const val URL = "https://account.upstox.com/developer/apps"
+    val SECTIONS = listOf(
+        Triple(
+            "FOR PRACTICE AND LIVE PRICES · ANALYTICS TOKEN, ONCE A YEAR",
+            listOf(
+                "Open account.upstox.com/developer/apps and log in to Upstox.",
+                "Open Analytics Token and tap Generate.",
+                "Copy the token, paste it here under Analytics Token and tap Save & test."
+            ),
+            "Read-only: it shows prices and can never place an order. It lasts about a year and Marksy shows the date it ends."
+        ),
+        Triple(
+            "FOR YOUR REAL ACCOUNT · SIGN IN EVERY TRADING DAY",
+            listOf(
+                "On the same Upstox page open your app, or create one if you have none. Set its Redirect URL to exactly ${UpstoxOAuth.DEFAULT_REDIRECT}",
+                "Copy its API key and API secret into the fields here and tap Save & test. You do this once.",
+                "Tap Sign in at the top of this card and log in to Upstox."
+            ),
+            "Upstox ends this sign-in at 3:30 am every day, so sign in again each trading day. Keep one live app only: Upstox keeps just the newest."
+        )
+    )
+}
+
+@Composable
+private fun TokenGuideDialog(onDismiss: () -> Unit) {
+    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    MarksyDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Get your Upstox tokens") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                UpstoxTokenGuide.SECTIONS.forEach { (label, steps, note) ->
+                    Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
+                    steps.forEachIndexed { i, step -> Text("${i + 1}. $step", color = MarksyTheme.TextPrimary, style = MarksyType.Small) }
+                    Text(note, color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+                }
+                Text("Marksy keeps these on this phone only, encrypted. They are never sent to Marksy's server.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+            }
+        },
+        confirmButton = { MarksyButton("Open Upstox", onClick = { runCatching { uri.openUri(UpstoxTokenGuide.URL) } }) },
+        dismissButton = { MarksyButton("Close", onDismiss, style = MarksyButtonStyle.Text, color = MarksyTheme.TextPrimary) }
+    )
 }
 
 private val QR_STEPS = listOf(

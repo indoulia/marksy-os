@@ -1105,7 +1105,7 @@ class MainActivity : ComponentActivity() {
             SettingsCard(
                 "Upstox market data",
                 when { upstoxConnected -> "LIVE"; upstoxConfigured -> "SAVED"; else -> "OFF" },
-                if (upstoxConfigured) "Live prices from your own Upstox token." else "Add your Upstox Analytics Token to see live prices."
+                if (upstoxConfigured) "Live prices from your own Upstox token." else "Add your Upstox Analytics Token to see live prices. Connect Upstox shows how to get it."
             ) {
                 MarksyButton(if (upstoxConfigured) "Manage Upstox" else "Connect Upstox", onClick = openUpstox)
             }
