@@ -1,0 +1,142 @@
+package com.marksy.os.practice
+
+import com.marksy.os.market.PracticeAccountDto
+import com.marksy.os.market.PracticeHoldingDto
+import com.marksy.os.market.PracticeQuote
+import com.marksy.os.ui.TradeSide
+import com.marksy.os.upstox.FeedFreshness
+import com.marksy.os.upstox.UpstoxLtp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+
+class PracticeRulesTest {
+    // Thursday 3 Dec 2026, 11:00 IST.
+    private val now = Instant.parse("2026-12-03T05:30:00Z")
+    private val thursday = LocalDate.of(2026, 12, 3)
+    private fun quote(price: Double = 101.35, tradedAt: String? = "2026-12-03T05:29:55Z") =
+        UpstoxLtp("NSE_EQ|INE009A01021", price, 100.0, tradedAt?.let { Instant.parse(it).toEpochMilli() })
+    private fun eligible(q: UpstoxLtp?, feed: FeedFreshness = FeedFreshness.LIVE, at: Instant = now, holidays: Set<LocalDate> = emptySet()) =
+        PracticeQuotes.eligible(q, feed, at, holidays)
+
+    @Test
+    fun aFreshStreamingTickIsSentWithItsOwnTradeTime() {
+        assertEquals(PracticeQuote(BigDecimal("101.35"), Instant.parse("2026-12-03T05:29:55Z")), eligible(quote()))
+        assertEquals(BigDecimal("2500.00"), eligible(quote(price = 2500.0))?.price)
+        // A phone clock a little behind the exchange still counts.
+        assertEquals(Instant.parse("2026-12-03T05:30:02Z"), eligible(quote(tradedAt = "2026-12-03T05:30:02Z"))?.at)
+    }
+
+    @Test
+    fun noQuoteUnlessTheFeedIsStreamingNow() {
+        listOf(FeedFreshness.STALE, FeedFreshness.CLOSED, FeedFreshness.OFF, FeedFreshness.CONNECTING, FeedFreshness.RECONNECTING, FeedFreshness.TOKEN_REJECTED)
+            .forEach { assertNull(it.name, eligible(quote(), feed = it)) }
+        assertNull(eligible(null))
+    }
+
+    @Test
+    fun noQuoteWithoutATrueRecentTradeTime() {
+        assertNull(eligible(quote(tradedAt = null)))
+        assertNull(eligible(quote(tradedAt = "2026-12-03T05:29:05Z")))
+        assertNull(eligible(quote(tradedAt = "2026-12-02T09:59:00Z")))
+        assertNull(eligible(quote(tradedAt = "2026-12-03T05:30:10Z")))
+    }
+
+    @Test
+    fun theSessionOpensAt0915AndClosesAt1530() {
+        assertEquals(Instant.parse("2026-12-03T03:45:00Z"), eligible(quote(tradedAt = "2026-12-03T03:45:00Z"), at = Instant.parse("2026-12-03T03:45:00Z"))?.at)
+        assertEquals(Instant.parse("2026-12-03T09:59:59Z"), eligible(quote(tradedAt = "2026-12-03T09:59:59Z"), at = Instant.parse("2026-12-03T09:59:59Z"))?.at)
+        assertNull(eligible(quote(tradedAt = "2026-12-03T10:00:00Z"), at = Instant.parse("2026-12-03T10:00:01Z")))
+    }
+
+    @Test
+    fun noQuoteOutsideTheRegularSession() {
+        assertNull(eligible(quote(tradedAt = "2026-12-03T03:43:58Z"), at = Instant.parse("2026-12-03T03:44:00Z")))
+        assertNull(eligible(quote(tradedAt = "2026-12-03T09:59:58Z"), at = Instant.parse("2026-12-03T10:00:00Z")))
+        assertNull(eligible(quote(), holidays = setOf(thursday)))
+    }
+
+    @Test
+    fun noQuoteForAPriceThatIsNotAWholeNumberOfPaise() {
+        assertNull(eligible(quote(price = 101.355)))
+        assertNull(eligible(quote(price = 0.0)))
+        assertNull(eligible(quote(price = Double.NaN)))
+    }
+
+    @Test
+    fun theTicketSaysWhenAnOrderWithoutAQuoteFills() {
+        fun line(at: String, holidays: Set<LocalDate> = emptySet()) = PracticeTicketCopy.fillLine(null, Instant.parse(at), holidays)
+        assertEquals("Fills at today's official close", line("2026-12-03T04:30:00Z"))
+        assertEquals("Fills at today's official close", line("2026-12-03T03:37:00Z"))
+        assertEquals("Fills at today's official close", line("2026-12-03T09:59:59Z"))
+        assertEquals("Fills at the next market open", line("2026-12-03T03:36:59Z"))
+        assertEquals("Fills at the next market open", line("2026-12-03T10:00:00Z"))
+        assertEquals("Fills at the next market open", line("2026-12-05T05:00:00Z"))
+        assertEquals("Fills at the next market open", line("2026-12-03T04:30:00Z", setOf(thursday)))
+    }
+
+    @Test
+    fun withALiveQuoteTheTicketSaysItFillsNow() {
+        val q = PracticeQuote(BigDecimal("101.35"), now)
+        // Not a promise: the server can still hold it for its own checks (e.g. more than 20% from the last close).
+        assertEquals("Should fill now at your live Upstox price", PracticeTicketCopy.fillLine(q, now, emptySet()))
+        assertNull(PracticeTicketCopy.instantHint(q, FeedFreshness.LIVE, now, emptySet()))
+    }
+
+    @Test
+    fun withoutAQuoteTheTicketSaysHowToFillAtOnce() {
+        fun hint(feed: FeedFreshness, at: Instant = now) = PracticeTicketCopy.instantHint(null, feed, at, emptySet())
+        assertTrue(hint(FeedFreshness.OFF)!!.contains("Settings › Upstox"))
+        assertTrue(hint(FeedFreshness.OFF, Instant.parse("2026-12-05T05:00:00Z"))!!.contains("Settings › Upstox"))
+        assertTrue(hint(FeedFreshness.TOKEN_REJECTED)!!.contains("Settings › Upstox"))
+        assertEquals("No live Upstox price for this stock right now, so it can't fill at once.", hint(FeedFreshness.LIVE))
+        assertEquals("No live Upstox price for this stock right now, so it can't fill at once.", hint(FeedFreshness.STALE))
+        assertNull(hint(FeedFreshness.CLOSED, Instant.parse("2026-12-03T11:00:00Z")))
+    }
+
+    @Test
+    fun theEstimateAddsTheCostOnABuyAndTakesItOffASell() {
+        val buy = PracticeCost.estimate(BigDecimal("101.35"), 10, TradeSide.BUY)
+        assertEquals(BigDecimal("1013.50"), buy.tradedValue)
+        assertEquals(BigDecimal("2.28"), buy.cost)
+        assertEquals(BigDecimal("1015.78"), buy.total)
+        assertEquals(BigDecimal("1011.22"), PracticeCost.estimate(BigDecimal("101.35"), 10, TradeSide.SELL).total)
+        // The server rounds half up to the paisa: 0.045 is 0.05.
+        assertEquals(BigDecimal("0.05"), PracticeCost.estimate(BigDecimal("20.00"), 1, TradeSide.BUY).cost)
+        assertEquals(BigDecimal("0.50"), PracticeCost.estimate(BigDecimal("100"), 1, TradeSide.BUY, BigDecimal("0.005")).cost)
+    }
+
+    private val account = PracticeAccountDto(
+        startingCash = BigDecimal("100000.00"), cash = BigDecimal("98972.69"), reservedCash = BigDecimal("0.00"), availableCash = BigDecimal("98972.69"),
+        holdingsValue = BigDecimal("1040.00"), totalValue = BigDecimal("100012.69"), totalCostPaid = BigDecimal("2.31"), realisedPnl = BigDecimal("0.00"),
+        unrealisedPnl = BigDecimal("12.69"), pendingOrders = 0, costRatePerSide = BigDecimal("0.00225"), resetAt = null
+    )
+    private val infy = PracticeHoldingDto("INFY", 10, BigDecimal("1027.31"), BigDecimal("102.73"), BigDecimal("104.000000"), "2026-12-04", BigDecimal("1040.00"), BigDecimal("12.69"))
+
+    @Test
+    fun withoutLivePricesTheBookIsTheServersStoredCloseValue() {
+        val book = PracticeBook.of(account, listOf(infy), emptyMap())
+        assertEquals(BigDecimal("100012.69"), book.total)
+        assertEquals(BigDecimal("12.69"), book.pnl)
+        assertEquals(BigDecimal("1040.00"), book.holdings.single().value)
+        assertFalse(book.holdings.single().live)
+        assertFalse(book.live)
+    }
+
+    @Test
+    fun aStreamingPriceRevaluesItsHoldingAndTheTotal() {
+        val book = PracticeBook.of(account, listOf(infy), mapOf("INFY" to BigDecimal("105.00")))
+        val h = book.holdings.single()
+        assertTrue(h.live)
+        assertEquals(BigDecimal("1050.00"), h.value)
+        assertEquals(BigDecimal("22.69"), h.gain)
+        assertEquals(BigDecimal("100022.69"), book.total)
+        assertEquals(BigDecimal("22.69"), book.pnl)
+        assertTrue(book.live)
+    }
+}

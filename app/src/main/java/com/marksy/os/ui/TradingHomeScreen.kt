@@ -38,7 +38,8 @@ internal object TradingHome {
 @Composable
 internal fun TradingHomeScreen(
     repository: MarketIntelligenceRepository?, market: MarketState, liveIndices: UpstoxLiveState, padding: PaddingValues,
-    onOpenTrading: () -> Unit, onOpenMarket: () -> Unit, onOpenCaptured: () -> Unit, onOpenIpos: () -> Unit, onOpenSettings: () -> Unit
+    onOpenTrading: () -> Unit, onOpenMarket: () -> Unit, onOpenCaptured: () -> Unit, onOpenIpos: () -> Unit, onOpenSettings: () -> Unit,
+    onOpenPractice: () -> Unit
 ) {
     MarksyList(Modifier.background(MarksyTheme.Background).padding(padding)) {
         item {
@@ -49,6 +50,7 @@ internal fun TradingHomeScreen(
             }
         }
         item { MarketPulseCard(market, liveIndices, onOpen = onOpenMarket) }
+        if (com.marksy.os.practice.PracticeMode.on && repository != null) item { PracticeHomeCard(repository, onOpenPractice) }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
                 Pill("Captured tips", onClick = onOpenCaptured)

@@ -51,10 +51,27 @@ interface MarketApiClient {
     suspend fun unfollow(key: FollowKey): FollowListDto = throw MarketApiException("Follows are not supported")
     suspend fun tipAlerts(): List<TipAlertDto> = emptyList()
     suspend fun markAlertRead(id: Long) = Unit
+    /** The signed-in user's paper-money account (`/me/practice`, docs/practice-mode.md). */
+    suspend fun practiceAccount(): PracticeAccountDto = throw MarketApiException("Practice is not supported")
+    suspend fun practiceHoldings(): List<PracticeHoldingDto> = throw MarketApiException("Practice is not supported")
+    suspend fun practiceOrders(cursor: String?): PracticeOrderPageDto = throw MarketApiException("Practice is not supported")
+    suspend fun placePracticeOrder(order: PracticeOrderRequest, idempotencyKey: String): PracticeOrderDto = throw MarketApiException("Practice is not supported")
+    suspend fun cancelPracticeOrder(orderId: String): PracticeOrderDto = throw MarketApiException("Practice is not supported")
+    suspend fun resetPractice(): PracticeAccountDto = throw MarketApiException("Practice is not supported")
 }
 
 /** [status] is the HTTP status, or 401 when no session exists, so a screen can word the failure instead of showing it. */
-class MarketApiException(message: String, val status: Int? = null) : IOException(message)
+class MarketApiException(message: String, val status: Int? = null, val code: String? = null, val serverMessage: String? = null) : IOException(message)
+
+/** The `MRA_*` error envelope's code and message, when the body is one. */
+internal object MarketApiError {
+    fun parse(response: String): Pair<String?, String?> = try {
+        val envelope = JSONObject(response)
+        val error = envelope.optJSONObject("error")
+        val message = error?.optString("message")?.takeIf { it.isNotBlank() } ?: envelope.optString("message").takeIf { it.isNotBlank() }
+        error?.optString("code")?.takeIf { it.isNotBlank() } to message
+    } catch (_: Exception) { null to null }
+}
 
 /** HTTPS-enforced, `X-API-Key`-authenticated client for the `marksy-api` market-intelligence
  * surface, structurally mirroring `MarksyTipsApiClient` (raw `HttpURLConnection`, `{data, meta}`
@@ -183,13 +200,29 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
 
     override suspend fun markAlertRead(id: Long) { execute("$base/alerts/$id/read", method = "POST") }
 
+    override suspend fun practiceAccount(): PracticeAccountDto = PracticeAccountDto.parse(getData("$base/me/practice/account"))
+
+    override suspend fun practiceHoldings(): List<PracticeHoldingDto> = PracticeHoldingDto.parseList(getDataArray("$base/me/practice/holdings"))
+
+    override suspend fun practiceOrders(cursor: String?): PracticeOrderPageDto =
+        PracticeOrderPageDto.parse(getEnvelope("$base/me/practice/orders?pageSize=$PRACTICE_PAGE_SIZE" + (cursor?.let { "&cursor=${encode(it)}" } ?: "")))
+
+    override suspend fun placePracticeOrder(order: PracticeOrderRequest, idempotencyKey: String): PracticeOrderDto = PracticeOrderDto.parse(
+        execute("$base/me/practice/orders", method = "POST", body = order.toJson().toString(), headers = mapOf("Idempotency-Key" to idempotencyKey)).getJSONObject("data")
+    )
+
+    override suspend fun cancelPracticeOrder(orderId: String): PracticeOrderDto =
+        PracticeOrderDto.parse(execute("$base/me/practice/orders/${encode(orderId)}/cancel", method = "POST").getJSONObject("data"))
+
+    override suspend fun resetPractice(): PracticeAccountDto = PracticeAccountDto.parse(execute("$base/me/practice/reset", method = "POST").getJSONObject("data"))
+
     private fun query(filter: String) = if (filter.isEmpty()) "" else "?$filter"
 
     private suspend fun getEnvelope(url: String): JSONObject = execute(url)
     private suspend fun getData(url: String): JSONObject = execute(url).getJSONObject("data")
     private suspend fun getDataArray(url: String): org.json.JSONArray = execute(url).getJSONArray("data")
 
-    private suspend fun execute(url: String, maxChars: Int = MAX_RESPONSE_CHARS, method: String = "GET", body: String? = null): JSONObject {
+    private suspend fun execute(url: String, maxChars: Int = MAX_RESPONSE_CHARS, method: String = "GET", body: String? = null, headers: Map<String, String> = emptyMap()): JSONObject {
         val token = authRepository.currentToken() ?: throw MarketApiException("Not signed in to Marksy", 401)
         return withContext(Dispatchers.IO) {
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -199,6 +232,7 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Authorization", "Bearer $token")
+                headers.forEach { (name, value) -> setRequestProperty(name, value) }
                 doInput = true
                 if (method == "POST") {
                     val bytes = body?.toByteArray(Charsets.UTF_8) ?: ByteArray(0)
@@ -224,9 +258,11 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
                     builder.toString()
                 }.orEmpty()
                 if (code !in 200..299) {
-                    val detail = errorDetail(response)
-                    if (code in 400..499) throw MarketApiException("Marksy Market API returned HTTP $code$detail", code)
-                    throw IOException("Marksy Market API returned HTTP $code$detail")
+                    val (errorCode, message) = MarketApiError.parse(response)
+                    val detail = message?.let { ": ${it.take(300)}" } ?: ""
+                    if (code in 400..499) throw MarketApiException("Marksy Market API returned HTTP $code$detail", code, errorCode, message)
+                    // A 503 MRA_NOT_CONFIGURED is a feature not switched on yet, so its code travels too.
+                    throw MarketApiException("Marksy Market API returned HTTP $code$detail", code, errorCode, message)
                 }
                 return@withContext JSONObject(response).also { envelope ->
                     if (!envelope.has("data") || !envelope.has("meta")) throw IOException("Marksy Market API returned an invalid response envelope")
@@ -254,6 +290,7 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
         const val MAX_RESPONSE_CHARS = 4_000_000
         const val IPO_MAX_RESPONSE_CHARS = 16_000_000
         const val MY_TIPS_PAGE_SIZE = 50
+        const val PRACTICE_PAGE_SIZE = 20
         val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
 
         fun normalizeBaseUrl(value: String): String {
