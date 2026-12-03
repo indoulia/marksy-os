@@ -1039,6 +1039,19 @@ class MainActivity : ComponentActivity() {
     var clearing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val signedInUserId = remember { com.marksy.os.gateway.AuthSessionStore(AppContext.get()).signedInUserId() }
+    // Play policy: say what is read and get a yes before the system access screen.
+    var disclosing by remember { mutableStateOf(false) }
+    if (disclosing) com.marksy.os.ui.MarksyDialog(
+        onDismissRequest = { disclosing = false },
+        title = { Text("Before you turn this on") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                com.marksy.os.ui.NotificationAccessDisclosure.LINES.forEach { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Small) }
+            }
+        },
+        confirmButton = { MarksyButton("Agree and continue", onClick = { disclosing = false; openAccess() }) },
+        dismissButton = { MarksyButton("Not now", { disclosing = false }, style = MarksyButtonStyle.Text, color = MarksyTheme.TextPrimary) }
+    )
     MarksyList(Modifier.background(MarksyTheme.Background).padding(padding)) {
         item {
             Text(if (inbox) "Rules, daily digest, insights and local data controls." else "Account, connections and local data.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
@@ -1091,7 +1104,7 @@ class MainActivity : ComponentActivity() {
         if (inbox) item { SettingsCard("Marksy Health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open Health", onClick = openHealth) } }
         if (inbox) item { SettingsCard("30-day validation", "LOCAL", "Automatically collected accuracy, reliability and resource metrics.") { MarksyButton("Open Validation", onClick = openValidation) } }
         if (inbox) item { SettingsCard("Rules & Automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open Rules", onClick = openRules) } }
-        item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (!inbox) "Marksy reads tip messages only. Anything that is not a tip is ignored and not stored." else if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage Access" else "Open Access", onClick = openAccess) } }
+        item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (!inbox) "Marksy reads tip messages only. Anything that is not a tip is ignored and not stored." else if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage Access" else "Open Access", onClick = { if (access) openAccess() else disclosing = true }) } }
         if (inbox) item { SettingsCard("WhatsApp connector", if (whatsappAccess) "ON" else "OPTIONAL", "Reads visible WhatsApp accessibility text for watchlist contacts.") { MarksyButton(if (whatsappAccess) "Manage Connector" else "Set Up Connector", onClick = openWhatsAppAccess) } }
         item {
             SettingsCard(
