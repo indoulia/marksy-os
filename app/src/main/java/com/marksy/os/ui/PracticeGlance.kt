@@ -21,7 +21,7 @@ internal data class MoneySlice(val part: MoneyPart, val amount: BigDecimal, val 
 
 /** A small figure under the ring; a null [value] is not known and shows "—". */
 internal data class Figure(val label: String, val value: BigDecimal?, val signed: Boolean = true) {
-    val text: String get() = label + " " + (value?.let { if (signed) MarksyFormat.signedRupees(it.toDouble()) else MarksyFormat.rupees(it.toDouble()) } ?: "—")
+    val text: String get() = label + " " + (value?.let { if (signed) MarksyFormat.signedRupees(it.toDouble(), 0) else MarksyFormat.rupees(it.toDouble(), 0) } ?: "—")
 }
 
 internal data class PracticeSections(val shares: Boolean, val strategies: Boolean, val waiting: Boolean, val orders: Boolean)
@@ -77,10 +77,13 @@ internal object PracticeGlance {
 
     /** Up or down since the start, in rupees and percent; neutral and arrowless when it prints as zero. */
     fun change(book: PracticeBook): Verdict {
-        return signed(book.pnl, MarksyFormat.signedRupees(book.pnl.toDouble()) + " · " + MarksyFormat.percent(book.pnlFraction.toDouble() * 100))
+        return signed(book.pnl, MarksyFormat.signedRupees(book.pnl.toDouble(), 0) + " · " + MarksyFormat.percent(book.pnlFraction.toDouble() * 100))
     }
 
-    private fun signed(amount: BigDecimal, text: String): Verdict = when (amount.setScale(2, RoundingMode.HALF_UP).signum()) {
+    /** A follow's result is the user's own practice money, so it takes up or down colours like a holding. */
+    fun result(f: PracticeFollowDto): Verdict = signed(f.resultInr, MarksyFormat.signedRupees(f.resultInr.toDouble(), 0))
+
+    private fun signed(amount: BigDecimal, text: String): Verdict = when (amount.setScale(0, RoundingMode.HALF_UP).signum()) {
         1 -> Verdict(text, TrackTone.POSITIVE, up = true)
         -1 -> Verdict(text, TrackTone.NEGATIVE, up = false)
         else -> Verdict(text, TrackTone.NEUTRAL)
@@ -113,7 +116,7 @@ internal object PracticeGlance {
     }
 
     fun ringDescription(slices: List<MoneySlice>): String =
-        "Where your money is: " + slices.joinToString(", ") { "${it.part.label.lowercase()} ${MarksyFormat.rupees(it.amount.toDouble())}" } + "."
+        "Where your money is: " + slices.joinToString(", ") { "${it.part.label.lowercase()} ${MarksyFormat.rupees(it.amount.toDouble(), 0)}" } + "."
 
     /** Nothing done yet: no shares, orders, follows or change since the start. Orders not yet known are not "nothing". */
     fun fresh(book: PracticeBook, orders: List<PracticeOrderDto>?, follows: List<PracticeFollowDto>?): Boolean {
@@ -153,7 +156,7 @@ internal object PracticeGlance {
     }
 
     fun holdingPill(g: HoldingGain): Verdict =
-        signed(g.amount, MarksyFormat.signedRupees(g.amount.toDouble()) + (g.percent?.let { " · " + MarksyFormat.percent(it, 1) } ?: ""))
+        signed(g.amount, MarksyFormat.signedRupees(g.amount.toDouble(), 0) + (g.percent?.let { " · " + MarksyFormat.percent(it, 1) } ?: ""))
 
     fun holdingNotes(line: PracticeHoldingLine): List<String> {
         val h = line.holding

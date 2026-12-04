@@ -108,7 +108,7 @@ internal fun PracticeHomeCardContent(load: PracticeLoad, onOpen: () -> Unit) {
         // Every state keeps the loaded card's three rows, so Home's rows below never move when the money arrives.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             Text(
-                book?.let { MarksyFormat.rupees(it.total.toDouble()) } ?: "—", color = if (book == null) MarksyTheme.TextMuted else MarksyTheme.TextPrimary,
+                book?.let { MarksyFormat.rupees(it.total.toDouble(), 0) } ?: "—", color = if (book == null) MarksyTheme.TextMuted else MarksyTheme.TextPrimary,
                 style = MarksyType.Display, maxLines = 1
             )
             when {
@@ -369,7 +369,7 @@ private fun MoneyCard(book: PracticeBook, figures: List<Figure>) {
             MoneyRing(slices)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
                 Column {
-                    Text(MarksyFormat.rupees(book.total.toDouble()), color = MarksyTheme.TextPrimary, style = MarksyType.Display, maxLines = 1)
+                    Text(MarksyFormat.rupees(book.total.toDouble(), 0), color = MarksyTheme.TextPrimary, style = MarksyType.Display, maxLines = 1)
                     Text("Started with ${MarksyFormat.rupees(book.account.startingCash.toDouble(), 0)}", color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1)
                 }
                 slices.forEach { LegendRow(it) }
@@ -389,7 +389,7 @@ private fun LegendRow(s: MoneySlice) {
         Box(Modifier.size(MarksySize.Dot).clip(CircleShape).background(partColor(s.part)))
         Text(s.part.label, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
-            MarksyFormat.rupees(s.amount.toDouble()), color = if (s.amount.signum() < 0) MarksyTheme.Negative else MarksyTheme.TextPrimary,
+            MarksyFormat.rupees(s.amount.toDouble(), 0), color = if (s.amount.signum() < 0) MarksyTheme.Negative else MarksyTheme.TextPrimary,
             style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1
         )
     }
@@ -461,7 +461,7 @@ private fun HoldingRow(line: PracticeHoldingLine, onOpen: () -> Unit) {
             Text("${sharesText(h.quantity)} · avg ${MarksyFormat.rupees(h.averageCost.toDouble())}", color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(gain?.let { MarksyFormat.signedRupees(it.amount.toDouble()) } ?: "—", color = tone, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(gain?.let { MarksyFormat.signedRupees(it.amount.toDouble(), 0) } ?: "—", color = tone, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(
                 when { gain == null -> "No price yet"; gain.percent == null -> "—"; else -> MarksyFormat.percent(gain.percent, 1) },
                 color = tone, style = MarksyType.Meta, maxLines = 1
@@ -524,15 +524,14 @@ private fun FollowCard(f: PracticeFollowDto) {
                 Text(f.label, color = if (f.active) MarksyTheme.TextPrimary else MarksyTheme.TextSecondary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(followLine(f), color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            // Strategies are not proven, so their results never take win colours (StrategiesScreen); the sign still shows a loss.
-            VerdictPill(MarksyFormat.signedRupees(f.resultInr.toDouble()), TrackTone.NEUTRAL, small = true)
+            VerdictPill(PracticeGlance.result(f), small = true)
             Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MarksyTheme.TextMuted, modifier = Modifier.size(MarksySize.Icon))
         }
         if (f.active && f.entries.isNotEmpty()) DayBars(f, Modifier.padding(top = MarksySpace.Gap))
     }
 }
 
-/** The recent settled sessions as small bars up or down, grey like the result; empty slots wait for days to come. */
+/** The recent settled sessions as bars up or down from one baseline; empty slots wait for days to come. */
 @Composable
 private fun DayBars(f: PracticeFollowDto, modifier: Modifier = Modifier) {
     val scale = remember(f) { PracticeGlance.days(f) }
@@ -545,14 +544,12 @@ private fun DayBars(f: PracticeFollowDto, modifier: Modifier = Modifier) {
         val reach = if (scale.diverging) size.height / 2 else size.height
         val tick = MarksyDraw.Line.toPx()
         val corner = CornerRadius(MarksyDraw.Corner.toPx())
+        drawRect(MarksyTheme.Divider, Offset(0f, base - tick / 2), Size(size.width, tick))
         for (i in 0 until slots) {
-            val x = i * slot + (slot - bar) / 2
             val share = scale.shares.getOrNull(i) ?: 0f
-            if (share == 0f) drawRect(MarksyTheme.Divider, Offset(x, base - tick), Size(bar, tick))
-            else {
-                val h = reach * abs(share)
-                drawRoundRect(MarksyTheme.TextSecondary, Offset(x, if (share > 0) base - h else base), Size(bar, h), corner)
-            }
+            if (share == 0f) continue
+            val h = reach * abs(share)
+            drawRoundRect(if (share > 0) MarksyTheme.Positive else MarksyTheme.Negative, Offset(i * slot + (slot - bar) / 2, if (share > 0) base - h else base), Size(bar, h), corner)
         }
     }
 }

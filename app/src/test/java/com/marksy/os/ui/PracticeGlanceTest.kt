@@ -126,20 +126,28 @@ class PracticeGlanceTest {
         val up = PracticeGlance.change(book(account(h), h))
         assertEquals(TrackTone.POSITIVE, up.tone)
         assertEquals(true, up.up)
-        assertEquals("+₹1,180.00 · +1.18%", up.text)
+        assertEquals("+₹1,180 · +1.18%", up.text)
 
         val down = PracticeGlance.change(book(account(h, realised = "-2000.00"), h))
         assertEquals(TrackTone.NEGATIVE, down.tone)
         assertEquals(false, down.up)
-        assertEquals("−₹1,140.00 · −1.14%", down.text)
+        assertEquals("−₹1,140 · −1.14%", down.text)
 
         val flat = PracticeGlance.change(book(account(emptyList(), realised = "0.00"), emptyList()))
         assertEquals(TrackTone.NEUTRAL, flat.tone)
         assertNull(flat.up)
-        assertEquals("₹0.00 · 0.00%", flat.text)
+        assertEquals("₹0 · 0.00%", flat.text)
 
-        val paisa = PracticeGlance.change(book(account(emptyList(), realised = "0.004"), emptyList()))
+        val paisa = PracticeGlance.change(book(account(emptyList(), realised = "0.40"), emptyList()))
         assertEquals(TrackTone.NEUTRAL, paisa.tone)
+    }
+
+    @Test
+    fun aFollowResultIsYourMoneySoItTakesUpOrDownColours() {
+        assertEquals(TrackTone.POSITIVE, PracticeGlance.result(follow("a", "260.40")).tone)
+        assertEquals("+₹260", PracticeGlance.result(follow("a", "260.40")).text)
+        assertEquals(TrackTone.NEGATIVE, PracticeGlance.result(follow("b", "-75.00")).tone)
+        assertEquals(TrackTone.NEUTRAL, PracticeGlance.result(follow("c", "0.00")).tone)
     }
 
     @Test
@@ -228,6 +236,6 @@ class PracticeGlanceTest {
         val h = listOf(castrol)
         val text = PracticeGlance.ringDescription(PracticeGlance.slices(book(account(h, followed = "25000.00"), h)))
         assertTrue(text, text.startsWith("Where your money is: "))
-        assertTrue(text, text.contains("in shares ₹19,850.00"))
+        assertTrue(text, text.contains("in shares ₹19,850"))
     }
 }
