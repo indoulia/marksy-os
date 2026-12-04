@@ -324,5 +324,21 @@ class TipTrackTest {
         assertEquals(TipCards.PREDICTION_NOTE, TipCards.prediction(72)!!.note)
         for (word in listOf("chance", "probability", "hit", "target")) assertFalse(word, TipCards.PREDICTION_NOTE.lowercase().contains(word))
     }
+
+    // Phone 2026-12-04: the sheet's track had a ring, a tick and a dot with no words; each marker drawn gets its label.
+    @Test
+    fun theTrackLegendNamesEachMarkerTheBarDraws() {
+        fun track(
+            recommended: Double? = 100.0, low: Double? = 99.0, high: Double? = 101.0, entered: Double? = 100.5, bought: Boolean = true,
+            current: Double? = 104.0, exit: Double? = null, live: Boolean = true, close: String? = null
+        ) = PriceTrack(false, 95.0, 110.0, recommended, low, high, entered, bought, current, exit, null, live, false, 0.03, closeCaption = close)
+
+        assertEquals(listOf(TrackMark.RING to "Recommended", TrackMark.TICK to "Entry", TrackMark.DOT to "Now"), TipTrack.legend(track()))
+        assertEquals(listOf(TrackMark.RING to "Recommended", TrackMark.ZONE to "Entry zone"), TipTrack.legend(track(entered = null, bought = false, current = null)))
+        assertEquals(listOf(TrackMark.ZONE to "Entry"), TipTrack.legend(track(recommended = null, low = 100.0, high = 100.0, entered = null, bought = false, current = null)))
+        assertEquals(listOf(TrackMark.TICK to "Entry", TrackMark.DOT to "Last close"), TipTrack.legend(track(recommended = null, close = "CLOSE 4 DEC")))
+        assertEquals(listOf(TrackMark.RING to "Recommended", TrackMark.TICK to "Entry", TrackMark.DIAMOND to "Exit"), TipTrack.legend(track(current = null, exit = 108.0, live = false)))
+        assertEquals(emptyList<Pair<TrackMark, String>>(), TipTrack.legend(track().copy(target = null)))
+    }
 }
 

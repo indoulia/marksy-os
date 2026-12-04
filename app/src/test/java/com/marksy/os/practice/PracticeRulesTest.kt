@@ -148,6 +148,18 @@ class PracticeRulesTest {
         "MARKET_CLOSED", null, null, null, basis, null, null, null, reject, null
     )
 
+    // Phone 2026-12-04: the order sheet said "Fills Mon, 09:07", the server's pre-open cutoff, not when the order fills.
+    @Test
+    fun aPendingOrderSaysWhenItFillsInWords() {
+        val friEvening = Instant.parse("2026-12-04T12:40:00Z")
+        assertEquals("Mon at market open", PracticeOrderCopy.fillWhen(order(PracticeOrderDto.PENDING, "2026-12-07T03:37:00Z"), friEvening))
+        assertEquals("today at market open", PracticeOrderCopy.fillWhen(order(PracticeOrderDto.PENDING, "2026-12-07T03:37:00Z"), Instant.parse("2026-12-07T02:00:00Z")))
+        assertEquals("today at the close", PracticeOrderCopy.fillWhen(order(PracticeOrderDto.PENDING, "2026-12-04T10:00:00Z"), Instant.parse("2026-12-04T05:00:00Z")))
+        assertNull(PracticeOrderCopy.fillWhen(order(PracticeOrderDto.PENDING, "2026-12-04T10:00:00Z"), Instant.parse("2026-12-04T12:00:00Z")))
+        assertNull(PracticeOrderCopy.fillWhen(order(PracticeOrderDto.PENDING), friEvening))
+        assertNull(PracticeOrderCopy.fillWhen(order(PracticeOrderDto.FILLED, "2026-12-07T03:37:00Z"), friEvening))
+    }
+
     // Phone 2026-12-04: a Friday 18:10 order showed the server's whole fill rule; one plain line per case instead.
     @Test
     fun eachOrderStateGetsOnePlainLine() {

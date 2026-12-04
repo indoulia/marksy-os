@@ -157,9 +157,9 @@ object TradingAsk {
         val setups = all.filter { LedgerCalls.isLive(it) && it.ledger?.let(TipTrack::waiting) != false }.distinctBy { it.predictionId }
         val link = Link("Open Setups", Open.Trading(TradingSetupsFilter))
         if (setups.isEmpty()) return Answer("Marksy has no setups waiting to buy right now.", link = link)
+        // With cards, the text is one line the cards can't give; names and levels are in the cards.
         val engine = repo.scorecards(ScorecardEntity.ENGINE, ScorecardQuery(entity = ScorecardEntity.ENGINE)).orNull()?.items?.let(::predictionEngineCard)
-        val text = "Marksy has ${count(setups.size, "setup")} waiting to buy: ${names(setups.map { it.symbol })}." +
-            (engine?.body?.trust?.trustScore?.let { " Marksy's Prediction engine has a Trust score of $it." } ?: "")
+        val text = "Marksy has ${count(setups.size, "setup")} waiting to buy" + (engine?.body?.trust?.trustScore?.let { ", with a Trust score of $it" } ?: "") + "."
         return Answer(text, setups.take(MAX_ROWS).map(::setupRow), shown("From Marksy's setups in Trading", setups.size), link)
     }
 
@@ -169,8 +169,7 @@ object TradingAsk {
         val tips = (active + closed).map { it.tip }.filter { LedgerCalls.listed(it) && seenOn(it) == today }.distinctBy { it.tipId }.sortedByDescending { it.firstSeenAt }
         val basis = "Based on your tip record · Today"
         if (tips.isEmpty()) return Answer("No tips came in today.", basis = basis)
-        val text = "${count(tips.size, "tip")} came in today: ${names(tips.map { t -> listOfNotNull(sourceName(t), t.direction, t.symbol).joinToString(" ") })}."
-        return Answer(text, tips.take(MAX_ROWS).map(::tipRow), basis, Link("Open Trading", Open.Trading(TradingTipsFilter)))
+        return Answer("${count(tips.size, "tip")} came in today.", tips.take(MAX_ROWS).map(::tipRow), basis, Link("Open Trading", Open.Trading(TradingTipsFilter)))
     }
 
     private suspend fun openTips(repo: MarketIntelligenceRepository): Answer {
@@ -180,14 +179,15 @@ object TradingAsk {
         val waiting = tips.count(TipTrack::waiting)
         val checking = tips.count(LedgerCalls::isPendingCheck)
         val active = tips.filter { LedgerCalls.isActive(it) && !TipTrack.waiting(it) }
-        val parts = listOfNotNull(
-            "${active.size} active".takeIf { active.isNotEmpty() }, "$waiting waiting to buy".takeIf { waiting > 0 }, "$checking being checked".takeIf { checking > 0 }
-        )
         val returns = active.mapNotNull { it.latestProgress?.returnToDate }
-        val moves = if (returns.isEmpty()) "" else
-            " Of the active ones, ${verb(returns.count { it > 0 }, "up")} and ${verb(returns.count { it < 0 }, "down")} at the last daily close."
-        val text = "You have ${count(tips.size, "open tip")}: ${parts.joinToString(", ")}.$moves"
-        return Answer(text, tips.take(MAX_ROWS).map(::tipRow), shown("Based on your tip record", tips.size), link)
+        val moves = if (returns.isEmpty()) "" else " (${returns.count { it > 0 }} up, ${returns.count { it < 0 }} down)"
+        val parts = listOfNotNull(
+            "${active.size} active$moves".takeIf { active.isNotEmpty() }, "$waiting waiting to buy".takeIf { waiting > 0 }, "$checking being checked".takeIf { checking > 0 }
+        )
+        // Home counts followed and Marksy's tips too, so this names whose it counts.
+        val text = "You have ${count(tips.size, "open tip")} of your own: ${parts.joinToString(", ")}."
+        val basis = shown("Based on your tip record" + if (returns.isEmpty()) "" else " · up or down at the last daily close", tips.size)
+        return Answer(text, tips.take(MAX_ROWS).map(::tipRow), basis, link)
     }
 
     private suspend fun bestSource(repo: MarketIntelligenceRepository): Answer {
@@ -200,9 +200,10 @@ object TradingAsk {
             "No source has enough completed tips for a Trust score yet" + (cards.firstOrNull()?.body?.trust?.minimumCompleted?.let { " (it takes $it)" } ?: "") + "."
         )
         val top = scored.first()
-        val text = "${top.name} has the highest Trust score, ${top.body.trust.trustScore}, from ${facts(top.body)}." +
-            (scored.drop(1).lastOrNull()?.let { " ${it.name} is lowest at ${it.body.trust.trustScore}." } ?: "") + against(repo, top)
-        return Answer(text, scored.take(MAX_ROWS).map(::sourceRow), "Lifetime records from the tip ledger", Link("Open ${top.name}", Open.Source(ScorecardSource.of(top))))
+        return Answer(
+            "${top.name} has the highest Trust score, ${top.body.trust.trustScore}.", scored.take(MAX_ROWS).map(::sourceRow), "Lifetime records from the tip ledger",
+            Link("Open ${top.name}", Open.Source(ScorecardSource.of(top)))
+        )
     }
 
     private suspend fun market(repo: MarketIntelligenceRepository): Answer {
@@ -211,12 +212,8 @@ object TradingAsk {
         val text = listOfNotNull(
             s.indexes.take(3).joinToString("; ") { "${it.name} ${MarksyFormat.number(it.value)}, ${MarksyFormat.percent(it.changePct)}" }.takeIf { it.isNotEmpty() },
             s.sectorLeaders.take(2).joinToString(", ") { "${it.sector} ${MarksyFormat.percent(it.averageChangePct)}" }.takeIf { it.isNotEmpty() }?.let { "Leading: $it" },
-            s.sectorLaggards.take(2).joinToString(", ") { "${it.sector} ${MarksyFormat.percent(it.averageChangePct)}" }.takeIf { it.isNotEmpty() }?.let { "Lagging: $it" },
-            listOfNotNull(
-                s.topGainers.firstOrNull()?.let { "Top gainer ${it.symbol} ${MarksyFormat.percent(it.changePercent)}" },
-                s.topLosers.firstOrNull()?.let { "top loser ${it.symbol} ${MarksyFormat.percent(it.changePercent)}" }
-            ).joinToString("; ").takeIf { it.isNotEmpty() }?.replaceFirstChar { it.uppercase() }
-        ).joinToString(". ") + "."
+            s.sectorLaggards.take(2).joinToString(", ") { "${it.sector} ${MarksyFormat.percent(it.averageChangePct)}" }.takeIf { it.isNotEmpty() }?.let { "Lagging: $it" }
+        ).joinToString(". ").ifEmpty { "Today's biggest movers" } + "."
         val rows = (s.topGainers.take(3) + s.topLosers.take(3)).map { m ->
             Row(m.symbol, m.name, listOfNotNull(MarksyFormat.percent(m.changePercent), m.price?.let(MarksyFormat::rupees)).joinToString(" · "), Open.Stock(m.symbol))
         }
@@ -229,9 +226,10 @@ object TradingAsk {
         val start = a.startingCash.toDouble()
         val total = a.totalValue.toDouble()
         val change = if (start > 0) " (${MarksyFormat.percent((total - start) / start * 100)})" else ""
-        val text = "Your practice portfolio is worth ${MarksyFormat.rupees(total)} against ${MarksyFormat.rupees(start)} at the start$change: " +
-            "${count(holdings.size, "holding")} worth ${MarksyFormat.rupees(a.holdingsValue.toDouble())} and ${MarksyFormat.rupees(a.availableCash.toDouble())} cash free. " +
-            "Realised ${MarksyFormat.signedRupees(a.realisedPnl.toDouble())}, unrealised ${MarksyFormat.signedRupees(a.unrealisedPnl.toDouble())}."
+        val worth = "Your practice portfolio is worth ${MarksyFormat.rupees(total)} against ${MarksyFormat.rupees(start)} at the start$change"
+        val text = if (holdings.isNotEmpty()) "$worth, with ${MarksyFormat.rupees(a.availableCash.toDouble())} cash free." else
+            "$worth: ${count(holdings.size, "holding")} worth ${MarksyFormat.rupees(a.holdingsValue.toDouble())} and ${MarksyFormat.rupees(a.availableCash.toDouble())} cash free. " +
+                "Realised ${MarksyFormat.signedRupees(a.realisedPnl.toDouble())}, unrealised ${MarksyFormat.signedRupees(a.unrealisedPnl.toDouble())}."
         val rows = holdings.sortedByDescending { it.marketValue }.take(MAX_ROWS).map { h ->
             Row(h.symbol, "${h.quantity} shares · average ${MarksyFormat.rupees(h.averageCost.toDouble())}", MarksyFormat.signedRupees(h.unrealisedPnl.toDouble()), Open.Stock(h.symbol))
         }
@@ -261,8 +259,7 @@ object TradingAsk {
             if (s == MarketDataState.Empty) return Answer("Marksy has no strategies listed yet.")
             s.orNull() ?: return missing(s, "Marksy's strategies")
         }
-        val text = list.take(3).joinToString(" ") { "${it.label}: ${results(it)}." }
-        return Answer(text, list.take(MAX_ROWS).map { Row(it.label, results(it), it.statusText, Open.Strategy(it.versionId, it.label)) },
+        return Answer("Marksy has ${count(list.size, "strategy")} on paper.", list.take(MAX_ROWS).map { Row(it.label, results(it), it.statusText, Open.Strategy(it.versionId, it.label)) },
             "Paper results after costs", Link("Open Strategies", Open.Strategies))
     }
 
@@ -309,7 +306,9 @@ object TradingAsk {
         val record = mine.firstOrNull()?.let { m -> (m.channelHeadline ?: m.callerHeadline)?.let { h -> sourceName(m.tip)?.let { " $it's record: ${LedgerCalls.recordText(h)}." } } }.orEmpty()
         val marksy = if (setups.isEmpty()) "" else " Marksy has ${count(setups.size, "open tip")} on $symbol."
         val rows = mine.take(MAX_ROWS).map { tipRow(it.tip) } + setups.take(MAX_ROWS).map(::setupRow)
-        return Answer("$price $tips$record$marksy", rows.take(MAX_ROWS), "From your tip record, Marksy's tips and Marksy's last close", Link("Open $symbol", Open.Stock(symbol)))
+        // The tip cards say how many there are and how each stands.
+        val text = if (rows.isEmpty()) "$price $tips$record$marksy" else "$price$record"
+        return Answer(text, rows.take(MAX_ROWS), "From your tip record, Marksy's tips and Marksy's last close", Link("Open $symbol", Open.Stock(symbol)))
     }
 
     // ---------------------------------------------------------------- wording
@@ -375,11 +374,7 @@ object TradingAsk {
     private fun asOf(iso: String): String = runCatching { MarksyFormat.dayTime(OffsetDateTime.parse(iso).atZoneSameInstant(IST)) }
         .recoverCatching { MarksyFormat.day(LocalDate.parse(iso)) }.getOrDefault(iso)
 
-    private fun names(items: List<String>): String = items.take(3).joinToString(", ") + if (items.size > 3) " and ${items.size - 3} more" else ""
-
     private fun count(n: Int, noun: String): String = "$n ${if (n == 1) noun else if (noun.endsWith("y") && !noun.endsWith("ay")) noun.dropLast(1) + "ies" else noun + "s"}"
-
-    private fun verb(n: Int, word: String) = "$n ${if (n == 1) "is" else "are"} $word"
 
     private fun shown(basis: String, total: Int) = basis + if (total > MAX_ROWS) " · showing $MAX_ROWS of $total" else ""
 

@@ -98,7 +98,7 @@ object PracticeOrderCopy {
 
     fun line(o: PracticeOrderDto, now: Instant): String = when (o.status) {
         PracticeOrderDto.PENDING -> {
-            val due = o.fillDueAt?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+            val due = due(o)
             when {
                 due == null || !due.isAfter(now) -> WAITING
                 PracticeSession.atClose(due) -> TODAYS_CLOSE
@@ -115,6 +115,17 @@ object PracticeOrderCopy {
         PracticeOrderDto.CANCELLED -> "Cancelled."
         else -> ""
     }
+
+    /** "Mon at market open", "today at the close": the server's due time is a cutoff (09:07 pre-open), not the fill. Null unless still due. */
+    fun fillWhen(o: PracticeOrderDto, now: Instant): String? {
+        if (o.status != PracticeOrderDto.PENDING) return null
+        val due = due(o)?.takeIf { it.isAfter(now) } ?: return null
+        val day = due.atZone(PracticeSession.IST).toLocalDate()
+        val words = if (day == now.atZone(PracticeSession.IST).toLocalDate()) "today" else MarksyFormat.weekday(day)
+        return words + if (PracticeSession.atClose(due)) " at the close" else " at market open"
+    }
+
+    private fun due(o: PracticeOrderDto): Instant? = o.fillDueAt?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
 
     fun rejected(reason: String?): String = when (reason) {
         "INSUFFICIENT_CASH_AT_FILL" -> "not enough practice money at the fill price"

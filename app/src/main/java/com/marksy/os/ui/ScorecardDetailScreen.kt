@@ -2,6 +2,7 @@ package com.marksy.os.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.verticalScroll
@@ -58,13 +59,13 @@ private val HorizonShort = mapOf("INTRADAY" to "Intraday", "UP_TO_1_WEEK" to "�
 internal fun ScorecardDetailScreen(
     repository: MarketIntelligenceRepository, source: ScorecardSource, query: ScorecardQuery, bottomPadding: Dp,
     followed: Set<FollowKey>?, onToggleFollow: (FollowKey, String, Boolean) -> Unit, onBack: () -> Unit,
-    onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit
+    onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit, filter: FloatingAction? = null
 ) {
     val state by produceState<MarketDataState<ScorecardDetailDto>>(MarketDataState.Loading, source, query) { value = repository.scorecardDetail(source, query) }
     val againstIndex = rememberSourceAgainstIndex(repository, source, query)
     var ticket by remember { mutableStateOf<TradeIntent?>(null) }
     ticket?.let { TradeTicketSheet(it) { ticket = null } }
-    ScorecardDetailContent(state, source, bottomPadding, followed, onToggleFollow, onBack, onOpenSource, onOpenStock, againstIndex) { tipId, dismiss ->
+    ScorecardDetailContent(state, source, bottomPadding, followed, onToggleFollow, onBack, onOpenSource, onOpenStock, againstIndex, filter) { tipId, dismiss ->
         TipSheetFor(
             repository, tipId, onDismiss = dismiss, onTrade = { dismiss(); ticket = it },
             onOpenStock = { dismiss(); onOpenStock(it) }, onScore = { dismiss(); onOpenSource(it) }
@@ -79,6 +80,7 @@ internal fun ScorecardDetailContent(
     followed: Set<FollowKey>?, onToggleFollow: (FollowKey, String, Boolean) -> Unit, onBack: () -> Unit,
     onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit,
     againstIndex: MarketDataState<SourceAgainstIndexDto>? = null,
+    filter: FloatingAction? = null,
     tipSheet: @Composable (String, () -> Unit) -> Unit = { _, _ -> }
 ) {
     var openTip by remember(source) { mutableStateOf<String?>(null) }
@@ -88,7 +90,7 @@ internal fun ScorecardDetailContent(
     val name = d?.card?.name ?: source.name
     Column(Modifier.fillMaxSize().background(MarksyTheme.Background)) {
         DetailHeader(
-            name, d?.let(ScorecardSources::kind), d?.let { Follows.isFollowing(followed, source.followKey, it.card.following) }, onBack
+            name, d?.let(ScorecardSources::kind), d?.let { Follows.isFollowing(followed, source.followKey, it.card.following) }, onBack, filter
         ) { onToggleFollow(source.followKey, name, it) }
         MarksyList(Modifier.weight(1f), bottom = bottomPadding) {
             when {
@@ -151,8 +153,9 @@ internal fun ScorecardDetailContent(
 private fun Caption(text: String, modifier: Modifier = Modifier) =
     Text(text, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1, modifier = modifier)
 
+// The filter sits in the header here: floating, it covered the returns chart (phone 2026-12-04).
 @Composable
-private fun DetailHeader(name: String, kind: String?, following: Boolean?, onBack: () -> Unit, onFollow: (Boolean) -> Unit) {
+private fun DetailHeader(name: String, kind: String?, following: Boolean?, onBack: () -> Unit, filter: FloatingAction?, onFollow: (Boolean) -> Unit) {
     // The star's 44dp touch box sits 4dp outside its circle, so the end inset is 4dp short of the gutter.
     Row(
         Modifier.fillMaxWidth().padding(start = MarksySpace.Gutter, end = MarksySpace.Section, top = MarksySpace.Tight, bottom = MarksySpace.Tight),
@@ -163,7 +166,19 @@ private fun DetailHeader(name: String, kind: String?, following: Boolean?, onBac
             Text(name, color = MarksyTheme.TextPrimary, style = MarksyType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
             kind?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
+        filter?.let { HeaderFilterButton(it) }
         following?.let { FollowStar(it, name, onFollow, size = MarksySize.HeaderButton) }
+    }
+}
+
+@Composable
+private fun HeaderFilterButton(action: FloatingAction) {
+    Box {
+        HeaderIconBadge(action.icon, action.label, action.onClick)
+        if (action.active) Box(
+            Modifier.align(Alignment.TopEnd).size(MarksySize.ActiveDot).clip(CircleShape).background(MarksyTheme.YellowImportant)
+                .border(MarksySpace.BorderRing, MarksyTheme.Background, CircleShape)
+        )
     }
 }
 
@@ -171,16 +186,20 @@ private fun DetailHeader(name: String, kind: String?, following: Boolean?, onBac
 private fun ScoreCard(d: ScorecardDetailDto, againstIndex: MarketDataState<SourceAgainstIndexDto>?) {
     val b = d.card.body
     val score = b.trust.trustScore
+    var how by remember { mutableStateOf(false) }
     MarksyCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Text(score?.toString() ?: "—", color = score?.let { trackColor(TipTrack.band(it)) } ?: MarksyTheme.TextMuted, style = MarksyType.Display, maxLines = 1, modifier = Modifier.alignByBaseline())
-            Text("/ 100 trust", color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, modifier = Modifier.alignByBaseline())
-            Text(
-                "${b.counts.completed} closed · ${b.counts.open} open", color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1,
-                modifier = Modifier.weight(1f).alignByBaseline(), textAlign = TextAlign.End
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                Text(score?.toString() ?: "—", color = score?.let { trackColor(TipTrack.band(it)) } ?: MarksyTheme.TextMuted, style = MarksyType.Display, maxLines = 1, modifier = Modifier.alignByBaseline())
+                Text("/ 100 trust", color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, modifier = Modifier.alignByBaseline())
+                Text(
+                    "${b.counts.completed} closed · ${b.counts.open} open", color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1,
+                    modifier = Modifier.weight(1f).alignByBaseline(), textAlign = TextAlign.End
+                )
+            }
+            MarksyInfoButton(how, { how = !how }, "how this score is made")
         }
-        Text(TrustModel.scoreWhy(b.trust, engine = d.card.engine == true), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+        if (how) MarksyInfoNote(listOf(null to TrustModel.scoreWhy(b.trust, engine = d.card.engine == true)))
         HitRateBand(d)
         var why by remember { mutableStateOf(false) }
         MarksyButton("Why this score?", onClick = { why = true }, style = MarksyButtonStyle.Text)
@@ -326,7 +345,11 @@ private fun Tiles(d: ScorecardDetailDto) {
     val ret = p.avgActualReturn
     MarksyStatRow(Modifier.height(IntrinsicSize.Min)) {
         MarksyStat("Avg from entry", LedgerCalls.returnText(ret) ?: "—", Modifier.weight(1f).fillMaxHeight(), ret?.let { ScorecardGraphics.returnTone(it) } ?: MarksyTheme.TextPrimary)
-        MarksyStat("Delivered", p.returnRealizationPct?.let { MarksyFormat.percent(it, 0, signed = false) } ?: "—", Modifier.weight(1f).fillMaxHeight(), note = "of promised")
+        val promised = TrustModel.promised(d.card.body)
+        MarksyStat(
+            "₹100 promised", promised?.let { "₹${it.rupees}" } ?: "—", Modifier.weight(1f).fillMaxHeight(),
+            promised?.let { if (it.gain) MarksyTheme.Positive else MarksyTheme.Negative } ?: MarksyTheme.TextPrimary, note = promised?.let { if (it.gain) "made" else "lost" }
+        )
         MarksyStat("Avg days", p.avgDaysToCompletion?.let { MarksyFormat.number(it, 1) } ?: "—", Modifier.weight(1f).fillMaxHeight(), note = "to close")
     }
 }
@@ -358,8 +381,8 @@ private fun ReturnsCard(series: List<SeriesPointDto>) {
     val tint = ScorecardGraphics.returnTone(points.last().realisedCum)
     MarksyCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Caption("RETURNS · DELIVERED VS PROMISED", Modifier.weight(1f))
-            LegendLine(tint, dashed = false, "delivered")
+            Caption("RETURNS · MADE VS PROMISED", Modifier.weight(1f))
+            LegendLine(tint, dashed = false, "made")
             LegendLine(MarksyTheme.TextSecondary, dashed = true, "promised")
         }
         ReturnLines(realised, promised, tint)

@@ -6,6 +6,9 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
 
+/** An open tip's Target Progress for its sheet: the bar's share and start (null without a value), one plain line, the details behind "i". */
+data class TargetProgressView(val share: Float?, val start: Float?, val line: String, val notes: List<String>)
+
 /** Words a ledger tip's server state, outcome and returns (spec §6.6, §7): a withdrawn losing call is a failed exit, not an invalidation. */
 object LedgerCalls {
     const val STATUS_ACTIVE = "ACTIVE"
@@ -113,35 +116,39 @@ object LedgerCalls {
     fun targetProgressNote(liveBar: Boolean): String =
         "Where that close sits between stop-loss (0%) and target (100%), not a chance of success." + if (liveBar) " The bar uses the live price." else ""
 
-    /** `TPR-001` in words from the server's stored close (left out with [withClose] false); null for a closed tip or an older backend, never a stand-in 0. */
-    fun targetProgressLine(t: LedgerTipDto, withClose: Boolean = true): String? {
+    /** `TPR-001` for the tip sheet from the server's stored close; null for a closed tip or an older backend, never a stand-in 0. */
+    fun targetProgress(t: LedgerTipDto): TargetProgressView? {
         val tp = t.targetProgress ?: return null
         val close = tp.priceSessionDate?.let { d -> runCatching { MarksyFormat.day(LocalDate.parse(d)) }.getOrDefault(d) }
-        val started = tp.startValue?.let { "started at ${progressPct(it)}" }
-        if (tp.status == TARGET_PROGRESS_AVAILABLE && tp.value != null) return listOfNotNull(
-            "Target progress ${progressPct(tp.value)}", started, storedClose(tp, close).takeIf { withClose }
-        ).joinToString(" · ")
-        return when (tp.reason) {
-            "NOT_OPEN" -> null
-            "AWAITING_FIRST_CLOSE" -> "Target progress · Awaiting first daily close"
-            "AWAITING_ENTRY" -> "Target progress starts at entry" + (tp.startValue?.let { " (${progressPct(it)})" } ?: "")
-            "PRICE_UNAVAILABLE" -> "Target progress unavailable · no daily close stored"
-            "PRICE_STALE" -> "Target progress paused · " + (close?.let { "price stale since $it close" } ?: "price freshness unknown")
-            "LIFECYCLE_RECONCILIATION_REQUIRED" -> "Target progress paused · ${close ?: "latest"} close reached a level, result pending"
-            "INSUFFICIENT_TERMS" -> "Target progress needs a target and a stop-loss"
-            "INVALID_GEOMETRY" -> "Target progress unavailable · levels out of order"
-            else -> "Target progress unavailable"
+        val start = tp.startValue?.let { (it / 100).toFloat().coerceIn(0f, 1f) }
+        if (tp.status == TARGET_PROGRESS_AVAILABLE && tp.value != null) return TargetProgressView(
+            (tp.value / 100).toFloat().coerceIn(0f, 1f), start, "${progressPct(tp.value)} of the way from stop to target",
+            listOfNotNull(targetProgressNote(liveBar = false), tp.startValue?.let { "It was at ${progressPct(it)} when bought." }, storedClose(tp, close))
+        )
+        val line = when (tp.reason) {
+            "NOT_OPEN" -> return null
+            "AWAITING_FIRST_CLOSE" -> "shows after the first daily close"
+            "AWAITING_ENTRY" -> "starts once bought"
+            "PRICE_UNAVAILABLE" -> ": no daily price yet"
+            "PRICE_STALE" -> "paused: no new price" + (close?.let { " since $it" } ?: "")
+            "LIFECYCLE_RECONCILIATION_REQUIRED" -> "paused: the ${close ?: "latest"} close reached the stop or target, result coming"
+            "INSUFFICIENT_TERMS" -> "needs a target and a stop"
+            "INVALID_GEOMETRY" -> "not shown: the tip's prices are out of order"
+            else -> "not available"
         }
+        return TargetProgressView(null, start, "Progress to target" + (if (line.startsWith(":")) "" else " ") + line, listOf(targetProgressNote(liveBar = false)))
     }
 
     // The official candle and the same-evening provisional price read differently; an unknown basis or date is said, not guessed.
     private fun storedClose(tp: TargetProgressDto, day: String?): String {
         val kind = when (tp.dataBasis) { DATA_BASIS_FINAL -> "daily close"; DATA_BASIS_PROVISIONAL -> "provisional close"; else -> "close" }
-        return listOfNotNull(
-            listOfNotNull(day, kind, tp.price?.let(MarksyFormat::rupees)).joinToString(" "),
-            "basis unknown".takeIf { tp.dataBasis != DATA_BASIS_FINAL && tp.dataBasis != DATA_BASIS_PROVISIONAL },
-            "date unknown".takeIf { day == null }
-        ).joinToString(" · ")
+        val at = "Measured at " + (day?.let { "the $it $kind" } ?: "a $kind") + (tp.price?.let { ", ${MarksyFormat.rupees(it)}" } ?: "")
+        return at + when {
+            tp.dataBasis == DATA_BASIS_PROVISIONAL -> ": the same evening's price, before the official close."
+            tp.dataBasis != DATA_BASIS_FINAL -> " (price type unknown)."
+            day == null -> " (date unknown)."
+            else -> "."
+        }
     }
 
     // Two decimals only where rounding would read as 0% or 100% on a tip that is still open.

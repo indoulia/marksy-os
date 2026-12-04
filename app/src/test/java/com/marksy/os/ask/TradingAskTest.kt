@@ -133,9 +133,22 @@ class TradingAskTest {
         val fake = Fake().apply { active = listOf(mine(tip("HAL", ret = 0.021)), mine(tip("BEL", ret = -0.01)), mine(tip("TCS", entry = "WAITING"))) }
         val a = ask("How are my open tips?", fake)
 
-        assertEquals("You have 3 open tips: 2 active, 1 waiting to buy. Of the active ones, 1 is up and 1 is down at the last daily close.", a.text)
+        // Phone 2026-12-04: Home's "Open tips" counts yours, followed and Marksy's; this counts only yours, so it says so.
+        assertEquals("You have 3 open tips of your own: 2 active (1 up, 1 down), 1 waiting to buy.", a.text)
         assertEquals(listOf("BUY HAL · 5paisa", "BUY BEL · 5paisa", "BUY TCS · 5paisa"), a.rows.map { it.title })
         assertEquals(TradingAsk.Open.Trading("Open"), a.link?.open)
+    }
+
+    // Phone 2026-12-04: the paragraph restated what the cards under it show; with cards it keeps to one line of its own.
+    @Test
+    fun anAnswerWithCardsLeavesTheirDetailsToThem() {
+        val fake = Fake().apply { active = listOf(mine(tip("HAL", ret = 0.021)), mine(tip("BEL"))) }
+        listOf("Which tips came in today?", "How are my open tips?").forEach { q ->
+            val a = ask(q, fake)
+            assertTrue(q, a.rows.isNotEmpty())
+            assertFalse(a.text, listOf("HAL", "BEL", "5paisa").any(a.text::contains))
+            assertEquals(a.text, 1, a.text.count { it == '.' })
+        }
     }
 
     @Test
@@ -146,25 +159,29 @@ class TradingAskTest {
         }
         val a = ask("Which tips came in today?", fake)
 
-        assertEquals("2 tips came in today: 5paisa BUY HAL, 5paisa BUY TCS.", a.text)
+        assertEquals("2 tips came in today.", a.text)
+        assertEquals(listOf("BUY HAL · 5paisa", "BUY TCS · 5paisa"), a.rows.map { it.title })
         assertEquals("Based on your tip record · Today", a.basis)
     }
 
     @Test
-    fun bestSourceIsTheHighestTrustScoreWithItsRecordAgainstTheIndex() {
+    fun bestSourceIsTheHighestTrustScoreAndItsCardsCarryTheRecord() {
+        val fake = Fake().apply { channels = listOf(card(1, "Options Desk", 15), card(2, "Auto Desk", 31), card(3, "New Desk", null)) }
+        val a = ask("Which source can I trust most?", fake)
+
+        assertEquals("Auto Desk has the highest Trust score, 31.", a.text)
+        assertEquals(listOf("Auto Desk", "Options Desk"), a.rows.map { it.title })
+        assertEquals(TradingAsk.Open.Source(com.marksy.os.market.ScorecardSource.of(fake.channels[1])), a.link?.open)
+    }
+
+    @Test
+    fun aSourceAskedByNameStillGivesItsRecordAgainstTheIndex() {
         val fake = Fake().apply {
-            channels = listOf(card(1, "Options Desk", 15), card(2, "Auto Desk", 31), card(3, "New Desk", null))
+            channels = listOf(card(2, "Auto Desk", 31))
             against = SourceAgainstIndexDto(20, null, BigDecimal("0.0123"), BigDecimal("0.0040"), BigDecimal("0.0083"), null, null, 12, null, true, 10,
                 BigDecimal("0.0045"), AgainstIndexLeftOutDto(7, 0, 0, 3, 4, 0, 0, 0))
         }
-        val a = ask("Which source can I trust most?", fake)
-
-        assertEquals(
-            "Auto Desk has the highest Trust score, 31, from 27 completed tips with a 44% hit rate, averaging +1.20% a tip. Options Desk is lowest at 15. " +
-                "After costs Auto Desk averaged +1.23% a tip against +0.40% for the Nifty 50 over the same days, beating it in 12 of 20.",
-            a.text
-        )
-        assertEquals(listOf("Auto Desk", "Options Desk"), a.rows.map { it.title })
+        assertTrue(ask("How is Auto Desk doing?", fake).text.endsWith("After costs Auto Desk averaged +1.23% a tip against +0.40% for the Nifty 50 over the same days, beating it in 12 of 20."))
     }
 
     @Test
@@ -176,7 +193,7 @@ class TradingAskTest {
         val a = ask("tips on HAL", fake)
 
         assertEquals(
-            "Hindustan Aeronautics (HAL) last closed at ₹4,321.50 on 3 Dec. You have 1 tip on HAL: 1 open. 5paisa's record: Trust 62 · 14 calls · 57% hit · 1 invalidated.",
+            "Hindustan Aeronautics (HAL) last closed at ₹4,321.50 on 3 Dec. 5paisa's record: Trust 62 · 14 calls · 57% hit · 1 invalidated.",
             a.text
         )
         assertEquals(TradingAsk.Open.Stock("HAL"), a.link?.open)
@@ -215,11 +232,13 @@ class TradingAskTest {
             strategies = listOf(StrategyDto(7, "day_fade", "Day Fade Picks", null, null, "PRACTICE", "Practice", StrategyResultsDto(15, 30, true, 2.3, -2.8, false, null, null)))
         }
 
-        assertEquals("Nifty 50 25,670.35, −0.86%. Leading: Pharma +1.20%. Lagging: Auto −1.10%. Top gainer BEL +4.20%; top loser ITC −3.10%.", ask("How is the market today?", fake).text)
+        // The mover and holding cards carry their own figures.
+        assertEquals("Nifty 50 25,670.35, −0.86%. Leading: Pharma +1.20%. Lagging: Auto −1.10%.", ask("How is the market today?", fake).text)
         assertEquals(
-            "Your practice portfolio is worth ₹1,02,300.00 against ₹1,00,000.00 at the start (+2.30%): 1 holding worth ₹42,300.00 and ₹60,000.00 cash free. Realised +₹500.00, unrealised +₹1,800.00.",
+            "Your practice portfolio is worth ₹1,02,300.00 against ₹1,00,000.00 at the start (+2.30%), with ₹60,000.00 cash free.",
             ask("How is my practice portfolio?", fake).text
         )
+        assertEquals("Marksy has 1 strategy on paper.", ask("How are Marksy's strategies doing?", fake).text)
         assertEquals("Day Fade Picks (Practice): +2.30% over 15 paper days after costs, Nifty −2.80% over the same days, too few days to judge (needs 30).", ask("How is Day Fade Picks doing?", fake).text)
     }
 

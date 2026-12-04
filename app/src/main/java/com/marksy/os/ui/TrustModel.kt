@@ -12,12 +12,16 @@ import com.marksy.os.market.ScorecardPeriod
 import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSources
 import com.marksy.os.market.ScorecardTrustDto
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** How the Trust list orders its scored sources, each high to low. */
 internal enum class TrustSort(val label: String) { TRUST("Trust"), HIT_RATE("Hit rate"), TIPS("Tips"), RETURN("Return") }
+
+/** What closed tips made ([gain]) or lost, in [rupees], for every ₹100 their targets promised. */
+internal data class Promised(val rupees: Int, val gain: Boolean, val sentence: String)
 
 internal data class TrustSplit(val scored: List<EntityScorecardDto>, val unscored: List<EntityScorecardDto>)
 
@@ -47,11 +51,6 @@ internal object TrustModel {
         val low = b.trust.wilsonLowerBound ?: return null
         val high = wilsonUpper(b.counts.successful, b.counts.completed) ?: return null
         return whole(low) to whole(high)
-    }
-
-    fun hitLine(b: ScorecardBodyDto): String? {
-        val hit = b.performance.hitRatePct ?: return null
-        return pct(hit) + (likely(b)?.let { (l, h) -> " · likely $l–$h%" } ?: "")
     }
 
     fun factors(t: ScorecardTrustDto, floor: String = "hit floor"): String? {
@@ -98,7 +97,10 @@ internal object TrustModel {
         return listOf("WHAT IT MEASURES" to measures, "THE SUM" to sum, "WHAT IT RESTS ON" to rests, "WHAT IT DOES NOT TELL YOU" to blind)
     }
 
-    fun delivered(b: ScorecardBodyDto): String? = b.performance.returnRealizationPct?.let { "${pct(it)} of promised" }
+    /** The server's return realization (closed tips' returns added up ÷ what their targets promised) as rupees per ₹100 promised. */
+    fun promised(b: ScorecardBodyDto): Promised? = b.performance.returnRealizationPct?.takeIf { it.isFinite() }?.roundToInt()?.let { r ->
+        Promised(abs(r), r >= 0, "For every ₹100 the targets promised, tips ${if (r >= 0) "made" else "lost"} ₹${abs(r)}.")
+    }
 
     private val bySort: Map<TrustSort, Comparator<EntityScorecardDto>> = mapOf(
         TrustSort.TRUST to compareByDescending(nullsFirst()) { it.body.trust.trustScore },

@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,13 +33,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import com.marksy.os.MarksyFormat
 import com.marksy.os.market.AlsoTippedDto
@@ -44,6 +54,7 @@ import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
 import com.marksy.os.market.ProgressPointDto
 import com.marksy.os.market.ScorecardSource
+import com.marksy.os.market.TargetProgressView
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -77,8 +88,13 @@ internal fun TipSheetContent(
     ) {
         SheetHeader(m, impliedStatus)
         if (m.scores.isNotEmpty()) ScoreLines(m.scores, onScore)
-        m.track?.let { PriceTrackView(it, backdrop = MarksyTheme.SurfaceRaised, large = true, block = false) }
-        targetProgress(m)?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        m.track?.let { track ->
+            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+                PriceTrackView(track, backdrop = MarksyTheme.SurfaceRaised, large = true, block = false)
+                TrackLegend(track)
+            }
+        }
+        m.ledger?.takeIf(LedgerCalls::isOpen)?.let(LedgerCalls::targetProgress)?.let { TargetProgressRow(it) }
         m.track?.let { PriceChart(it, progress) }
         SheetPrices(m, progress)
         if (t != null && t.alsoBy.isNotEmpty()) AlsoTippedBy(t, onRow = onSourceRow)
@@ -90,11 +106,66 @@ internal fun TipSheetContent(
     }
 }
 
-/** An open tip's Target Progress (TPR-001) or why it has none; the stored close is left out when the CURRENT cell shows it. */
-private fun targetProgress(m: TipCardModel): String? {
-    val t = m.ledger?.takeIf(LedgerCalls::isOpen) ?: return null
-    val sameClose = m.track?.closeCaption != null && m.track.current == t.targetProgress?.price
-    return LedgerCalls.targetProgressLine(t, withClose = !sameClose)
+/** Each marker the track draws, in its own shape and colour, with its word. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrackLegend(track: PriceTrack) {
+    val marks = TipTrack.legend(track)
+    if (marks.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.CardPadding), verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+        marks.forEach { (mark, word) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+                MarkGlyph(mark, track)
+                Text(word, color = MarksyTheme.TextSecondary, style = MarksyType.Caption, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkGlyph(mark: TrackMark, track: PriceTrack) {
+    val tone = trackColor(track.tone)
+    val now = if (track.live) (if (track.returnFraction == null) MarksyTheme.TextPrimary else tone) else MarksyTheme.TextMuted
+    Canvas(Modifier.size(MarksyDraw.Swatch)) {
+        val c = Offset(size.width / 2, size.height / 2)
+        val line = MarksyDraw.Line.toPx()
+        when (mark) {
+            TrackMark.RING -> drawCircle(MarksyTheme.TextPrimary, size.minDimension / 2 - line, c, style = Stroke(line))
+            TrackMark.TICK -> MarksyDraw.Tick.toPx().let { w -> drawRoundRect(MarksyTheme.Warning, Offset(c.x - w / 2, 0f), Size(w, size.height), CornerRadius(w / 2)) }
+            TrackMark.ZONE -> MarksyDraw.Zone.toPx().let { h ->
+                val top = Offset(0f, c.y - h / 2)
+                drawRoundRect(MarksyTheme.BadgeImportantBg, top, Size(size.width, h), CornerRadius(MarksyDraw.Corner.toPx()))
+                drawRoundRect(MarksyTheme.Warning, top, Size(size.width, h), CornerRadius(MarksyDraw.Corner.toPx()), style = Stroke(MarksyDraw.Hairline.toPx()))
+            }
+            TrackMark.DOT -> drawCircle(now, size.minDimension / 2 - line, c)
+            TrackMark.DIAMOND -> (size.minDimension * 0.7f).let { side ->
+                rotate(45f, c) { drawRoundRect(tone, Offset(c.x - side / 2, c.y - side / 2), Size(side, side), CornerRadius(MarksyDraw.Corner.toPx())) }
+            }
+        }
+    }
+}
+
+/** A bar from stop to target, filled to the server's stored close with a tick where the tip was bought; the details behind "i". */
+@Composable
+private fun TargetProgressRow(p: TargetProgressView) {
+    var open by remember(p) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            Icon(Icons.Outlined.Flag, contentDescription = null, tint = MarksyTheme.Positive, modifier = Modifier.size(MarksySize.IconSmall))
+            p.share?.let { share ->
+                val ahead = p.start?.let { share >= it } ?: true
+                Canvas(Modifier.width(MarksySize.ProgressWidth).height(MarksySize.BarThick).clearAndSetSemantics {}) {
+                    val r = size.height / 2
+                    drawRoundRect(MarksyTheme.SurfaceHigh, cornerRadius = CornerRadius(r))
+                    if (share > 0f) drawRoundRect(if (ahead) MarksyTheme.Positive else MarksyTheme.Negative, size = Size(size.width * share, size.height), cornerRadius = CornerRadius(r))
+                    p.start?.let { s -> drawLine(MarksyTheme.TextPrimary, Offset(size.width * s, 0f), Offset(size.width * s, size.height), MarksyDraw.Line.toPx()) }
+                }
+            }
+            Text(p.line, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            MarksyInfoButton(open, { open = !open }, "progress to target")
+        }
+        if (open) MarksyInfoNote(p.notes.map { null to it })
+    }
 }
 
 /** The sheet for a tip known only by id; a tip the ledger cannot serve says why in a dialog. */
@@ -161,6 +232,8 @@ private fun PriceChart(track: PriceTrack, progress: List<ProgressPointDto>) {
     val line = if (track.returnFraction == null) MarksyTheme.TextPrimary else trackColor(track.tone)
     val levels = listOfNotNull(track.stop, track.target, track.recommended, track.entryRef) + points.map { it.second }
     val lo = levels.min(); val hi = levels.max()
+    val measurer = rememberTextMeasurer()
+    val entryLabel = MarksyType.Caption.copy(color = MarksyTheme.TextMuted)
     Column(Modifier.fillMaxWidth().clip(MarksyShape.Field).background(MarksyTheme.Background).padding(MarksySpace.ListGap), verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
         Box(Modifier.fillMaxWidth().height(MarksySize.ChartSmall)) {
             Canvas(Modifier.fillMaxSize()) {
@@ -171,7 +244,11 @@ private fun PriceChart(track: PriceTrack, progress: List<ProgressPointDto>) {
                 val hairline = MarksyDraw.Hairline.toPx()
                 track.target?.let { drawLine(MarksyTheme.Positive, Offset(0f, y(it)), Offset(size.width, y(it)), hairline, pathEffect = dash) }
                 track.stop?.let { drawLine(MarksyTheme.Negative, Offset(0f, y(it)), Offset(size.width, y(it)), hairline, pathEffect = dash) }
-                track.entryRef?.let { drawLine(MarksyTheme.TextMuted, Offset(0f, y(it)), Offset(size.width, y(it)), hairline, pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dot.toPx(), MarksyDraw.Dash.toPx()))) }
+                track.entryRef?.let {
+                    drawLine(MarksyTheme.TextMuted, Offset(0f, y(it)), Offset(size.width, y(it)), hairline, pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dot.toPx(), MarksyDraw.Dash.toPx())))
+                    val label = measurer.measure("Entry", entryLabel)
+                    drawText(label, topLeft = Offset((size.width - label.size.width) / 2, (y(it) - label.size.height).coerceAtLeast(0f)))
+                }
                 val path = Path().apply { points.forEachIndexed { i, (_, v) -> if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v)) } }
                 drawPath(path, line, style = Stroke(MarksyDraw.Line.toPx(), join = StrokeJoin.Round))
                 val r = MarksyDraw.Marker.toPx()
@@ -184,8 +261,8 @@ private fun PriceChart(track: PriceTrack, progress: List<ProgressPointDto>) {
                 drawCircle(line, r, end)
             }
             // The labels sit on the chart's fill so the dashed lines pass behind them.
-            track.target?.let { Text("T", color = MarksyTheme.Positive, style = MarksyType.Caption, modifier = Modifier.align(Alignment.TopStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
-            track.stop?.let { Text("SL", color = MarksyTheme.Negative, style = MarksyType.Caption, modifier = Modifier.align(Alignment.BottomStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
+            track.target?.let { Text("Target", color = MarksyTheme.Positive, style = MarksyType.Caption, modifier = Modifier.align(Alignment.TopStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
+            track.stop?.let { Text("Stop", color = MarksyTheme.Negative, style = MarksyType.Caption, modifier = Modifier.align(Alignment.BottomStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
         }
         val today = LocalDate.now(ZoneId.of("Asia/Kolkata"))
         val days = points.map { (d, _) -> TipTrack.date(d) }

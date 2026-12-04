@@ -53,12 +53,13 @@ fun TrustScreen(
             filtering = TrustFilter(query, periods = true, horizon = true)
         }
     }
+    val detail = trail.isNotEmpty()
     Box(Modifier.fillMaxSize().background(MarksyTheme.Background).padding(padding).consumeWindowInsets(padding)) {
         ScorecardsView(
-            repository, query, oneHandStackBottomPadding(1), onQueryChange, onEditFilter = { filtering = TrustFilter(it, periods = false, horizon = false) },
-            trail = trail, onTrailChange = onTrailChange, onOpenStock = onOpenStock, onEcho = onEcho
+            repository, query, oneHandStackBottomPadding(if (detail) 0 else 1), onQueryChange, onEditFilter = { filtering = TrustFilter(it, periods = false, horizon = false) },
+            trail = trail, onTrailChange = onTrailChange, onOpenStock = onOpenStock, onEcho = onEcho, detailFilter = action.takeIf { detail }
         )
-        OneHandControls(filters = emptyList(), selectedFilter = "", onFilterSelected = {}, actions = listOf(action))
+        OneHandControls(filters = emptyList(), selectedFilter = "", onFilterSelected = {}, actions = listOfNotNull(action.takeUnless { detail }))
     }
 }
 

@@ -81,35 +81,48 @@ class LedgerCallsTest {
         assertEquals("INVALIDATED", LedgerCalls.lifecycleWord(prediction("INVALIDATED", null)))
     }
 
-    // TPR-001 states: the server's stored close with its basis, date and price, or its reason; never live, never a fallback 0.
-    @Test
-    fun targetProgressReadsTheServersStoredCloseOrItsReason() {
-        fun line(status: String, reason: String?, value: Double? = null, start: Double? = 33.33, basis: String? = "FINAL", day: String? = "2026-10-14") =
-            LedgerCalls.targetProgressLine(tip().copy(targetProgress = TargetProgressDto(
-                "TPR-001", status, reason, value, start, "2026-10-15T04:00:00Z", day?.let { 104.0 }, day, null, "upstox-v3", basis, "CURRENT", null
-            )))
+    private fun progress(status: String, reason: String?, value: Double? = null, start: Double? = 33.33, basis: String? = "FINAL", day: String? = "2026-10-14") =
+        LedgerCalls.targetProgress(tip().copy(targetProgress = TargetProgressDto(
+            "TPR-001", status, reason, value, start, "2026-10-15T04:00:00Z", day?.let { 104.0 }, day, null, "upstox-v3", basis, "CURRENT", null
+        )))
 
-        assertEquals("Target progress 60% · started at 33% · 14 Oct daily close ₹104.00", line("AVAILABLE", null, 60.0))
-        assertEquals("Target progress 99.96% · started at 33% · 15 Oct provisional close ₹104.00", line("AVAILABLE", null, 99.96, basis = "PROVISIONAL", day = "2026-10-15"))
-        assertEquals("Target progress 60% · started at 33% · 14 Oct close ₹104.00 · basis unknown", line("AVAILABLE", null, 60.0, basis = null))
-        assertEquals("Target progress 60% · started at 33% · daily close · date unknown", line("AVAILABLE", null, 60.0, day = null))
-        assertEquals("Target progress · Awaiting first daily close", line("UNAVAILABLE", "AWAITING_FIRST_CLOSE", day = null, basis = null))
-        assertEquals("Target progress starts at entry (33%)", line("UNAVAILABLE", "AWAITING_ENTRY"))
-        assertEquals("Target progress paused · price stale since 14 Oct close", line("UNAVAILABLE", "PRICE_STALE"))
-        assertEquals("Target progress paused · price freshness unknown", line("UNAVAILABLE", "PRICE_STALE", day = null))
-        assertEquals("Target progress unavailable · no daily close stored", line("UNAVAILABLE", "PRICE_UNAVAILABLE", day = null))
-        assertEquals("Target progress paused · 14 Oct close reached a level, result pending", line("UNAVAILABLE", "LIFECYCLE_RECONCILIATION_REQUIRED"))
-        assertEquals("Target progress unavailable · levels out of order", line("UNAVAILABLE", "INVALID_GEOMETRY", start = null))
-        assertNull(line("UNAVAILABLE", "NOT_OPEN", start = null))
-        assertNull(LedgerCalls.targetProgressLine(tip()))
+    // Phone 2026-12-04: "Target progress 12% · started at 35% · 4 Dec provisional close" was jargon; a bar and one plain line, the rest behind "i".
+    @Test
+    fun targetProgressReadsAsAShareOfTheWayWithTheDetailsBehindI() {
+        val p = progress("AVAILABLE", null, 12.0, start = 35.0, basis = "PROVISIONAL", day = "2026-12-04")!!
+        assertEquals("12% of the way from stop to target", p.line)
+        assertEquals(0.12f, p.share!!, 1e-6f)
+        assertEquals(0.35f, p.start!!, 1e-6f)
+        assertEquals(
+            listOf(
+                LedgerCalls.targetProgressNote(liveBar = false),
+                "It was at 35% when bought.",
+                "Measured at the 4 Dec provisional close, ₹104.00: the same evening's price, before the official close."
+            ),
+            p.notes
+        )
+        assertEquals("99.96% of the way from stop to target", progress("AVAILABLE", null, 99.96)!!.line)
+        assertEquals("Measured at the 14 Oct daily close, ₹104.00.", progress("AVAILABLE", null, 60.0)!!.notes.last())
+        assertEquals("Measured at the 14 Oct close, ₹104.00 (price type unknown).", progress("AVAILABLE", null, 60.0, basis = null)!!.notes.last())
+        assertEquals("Measured at a daily close (date unknown).", progress("AVAILABLE", null, 60.0, day = null)!!.notes.last())
     }
 
-    // The tip sheet's CURRENT cell already shows the stored close, so the line can leave it out.
+    // TPR-001's other states in plain words: never live, never a stand-in 0.
     @Test
-    fun targetProgressCanLeaveTheStoredCloseToThePriceCell() {
-        val t = tip().copy(targetProgress = TargetProgressDto("TPR-001", "AVAILABLE", null, 60.0, 33.33, "2026-10-15T04:00:00Z", 104.0, "2026-10-14", null, null, "FINAL", "CURRENT", null))
-        assertEquals("Target progress 60% · started at 33%", LedgerCalls.targetProgressLine(t, withClose = false))
-        assertEquals("Target progress 60% · started at 33% · 14 Oct daily close ₹104.00", LedgerCalls.targetProgressLine(t))
+    fun targetProgressSaysWhyItHasNoValue() {
+        fun line(reason: String, start: Double? = 33.33, day: String? = "2026-10-14") = progress("UNAVAILABLE", reason, start = start, day = day)?.line
+        assertEquals("Progress to target shows after the first daily close", line("AWAITING_FIRST_CLOSE", day = null))
+        assertEquals("Progress to target starts once bought", line("AWAITING_ENTRY"))
+        assertEquals("Progress to target paused: no new price since 14 Oct", line("PRICE_STALE"))
+        assertEquals("Progress to target paused: no new price", line("PRICE_STALE", day = null))
+        assertEquals("Progress to target: no daily price yet", line("PRICE_UNAVAILABLE", day = null))
+        assertEquals("Progress to target paused: the 14 Oct close reached the stop or target, result coming", line("LIFECYCLE_RECONCILIATION_REQUIRED"))
+        assertEquals("Progress to target needs a target and a stop", line("INSUFFICIENT_TERMS"))
+        assertEquals("Progress to target not shown: the tip's prices are out of order", line("INVALID_GEOMETRY", start = null))
+        assertEquals("Progress to target not available", line("SOMETHING_NEW"))
+        assertNull(progress("UNAVAILABLE", "AWAITING_ENTRY")!!.share)
+        assertNull(line("NOT_OPEN", start = null))
+        assertNull(LedgerCalls.targetProgress(tip()))
     }
 
     // A tip received in market hours waits for its first price check: open, never history, no return yet.

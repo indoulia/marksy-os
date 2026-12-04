@@ -16,6 +16,8 @@ import java.time.ZoneId
 
 internal object TradingHome {
     private const val EDGE = 0.15f
+    // Yours, followed and Marksy's (Trading's "All"); Ask counts only yours and says so.
+    const val TITLE = "All open tips"
 
     /** Bought open tips as symbol to position between stop (0) and target (1). */
     fun positions(cards: List<TipCardModel>): List<Pair<String, Float>> = cards.mapNotNull { m ->
@@ -44,7 +46,7 @@ internal fun TradingHomeScreen(
     MarksyList(Modifier.background(MarksyTheme.Background).padding(padding)) {
         item {
             MarksyCard(onClick = onOpenTrading, onClickLabel = "Open Trading") {
-                MarksyCardHeader("Open tips ›")
+                MarksyCardHeader("${TradingHome.TITLE} ›")
                 if (repository == null) Text("Sign in to your Marksy account in Settings to see your tips.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
                 else OpenTips(repository)
             }

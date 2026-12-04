@@ -13,4 +13,11 @@ class TradingHomeTest {
         assertEquals("None near target", TradingHome.nearTarget(listOf("TCS" to 0.5f)))
         assertEquals("None near stop", TradingHome.nearStop(emptyList()))
     }
+
+    // Phone 2026-12-04: Home counted yours, followed and Marksy's tips as "Open tips" while Ask counted only yours.
+    @Test
+    fun homeSaysItCountsAllOpenTips() {
+        assertEquals("All open tips", TradingHome.TITLE)
+        assertEquals(OpenScope.ALL.label, TradingHome.TITLE.substringBefore(' '))
+    }
 }
