@@ -74,6 +74,21 @@ class TrustModelTest {
         assertEquals("4 closed tips: 1 hit target, 3 hit stop. Left out: 2 still open.", unscored["WHAT IT RESTS ON"])
     }
 
+    // Phone 2026-12-04: "34 closed tips: 9 hit target, 25 hit stop, 34 exited early." Exited is a share of the closed tips, not another kind.
+    @Test
+    fun tipsTheSourceClosedEarlyAreAShareOfTheClosedTipsNotAnotherKind() {
+        val b = ScorecardBodyDto(
+            ScorecardCountsDto(34, 0, 9, 25, 0, 34, 34, 0, 0, 0),
+            ScorecardPerformanceDto(null, null, 26.47, null, null, null, null, null, null),
+            ScorecardTrustDto(10, 34, 10, 0.145, 0.4, 0)
+        )
+        val why = TrustModel.why(b).toMap()
+        assertEquals("34 closed tips: 9 hits, 25 misses. All 34 were closed early by the source: a gain counts as a hit, a loss as a miss.", why["WHAT IT RESTS ON"])
+        org.junit.Assert.assertTrue(why.getValue("THE SUM").startsWith("9 of 34 closed tips were hits: 26%."))
+        val some = ScorecardBodyDto(ScorecardCountsDto(40, 0, 1, 31, 8, 40, 1, 0, 0, 0), b.performance, b.trust)
+        assertEquals("40 closed tips: 1 hit, 31 misses, 8 ran out of time. 1 of them was closed early by the source: a gain counts as a hit, a loss as a miss.", TrustModel.why(some).toMap()["WHAT IT RESTS ON"])
+    }
+
     @Test
     fun theScoreLineNamesTheFloorAndTheReturnFactorTheScoreMultiplies() {
         val t = ScorecardTrustDto(22, 210, 10, 0.290949, 0.5612, 0)

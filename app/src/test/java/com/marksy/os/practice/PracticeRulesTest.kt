@@ -2,6 +2,7 @@ package com.marksy.os.practice
 
 import com.marksy.os.market.PracticeAccountDto
 import com.marksy.os.market.PracticeHoldingDto
+import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.market.PracticeQuote
 import com.marksy.os.ui.TradeSide
 import com.marksy.os.upstox.FeedFreshness
@@ -126,6 +127,40 @@ class PracticeRulesTest {
         assertEquals(BigDecimal("1040.00"), book.holdings.single().value)
         assertFalse(book.holdings.single().live)
         assertFalse(book.live)
+    }
+
+    // Phone 2026-12-04: "Cash left ₹1,00,000.00" sat above "₹25,000.00 set aside" while the ticket said ₹75,000 available.
+    @Test
+    fun theCashLineMatchesTheTicketsAvailableMoneyAndNamesWhatIsSetAside() {
+        val following = account.copy(
+            cash = BigDecimal("100000.00"), reservedCash = BigDecimal("0.00"), followedCash = BigDecimal("25000.00"), availableCash = BigDecimal("75000.00"),
+            holdingsValue = BigDecimal("0.00"), totalValue = BigDecimal("100000.00")
+        )
+        assertEquals("Free to use ₹75,000.00 · Set aside ₹25,000.00 · Holdings ₹0.00", PracticeBookCopy.cashLine(PracticeBook.of(following, emptyList(), emptyMap())))
+        val pending = following.copy(reservedCash = BigDecimal("1015.78"), availableCash = BigDecimal("73984.22"))
+        assertEquals("Free to use ₹73,984.22 · Set aside ₹26,015.78 · Holdings ₹0.00", PracticeBookCopy.cashLine(PracticeBook.of(pending, emptyList(), emptyMap())))
+        assertEquals("Free to use ₹98,972.69 · Holdings ₹1,040.00", PracticeBookCopy.cashLine(PracticeBook.of(account, listOf(infy), emptyMap())))
+    }
+
+    private fun order(status: String, fillDueAt: String? = null, basis: String? = null, reject: String? = null) = PracticeOrderDto(
+        "1", "INFY", "BUY", 10, status, "2026-12-04T12:40:00Z", fillDueAt,
+        "Not filled at once: NSE's regular session (09:15-15:30 IST on a trading day) was not open. Placed before the pre-open auction ended…",
+        "MARKET_CLOSED", null, null, null, basis, null, null, null, reject, null
+    )
+
+    // Phone 2026-12-04: a Friday 18:10 order showed the server's whole fill rule; one plain line per case instead.
+    @Test
+    fun eachOrderStateGetsOnePlainLine() {
+        val friEvening = Instant.parse("2026-12-04T12:40:00Z")
+        assertEquals("Market is closed. This fills at the next market open.", PracticeOrderCopy.line(order(PracticeOrderDto.PENDING, "2026-12-07T03:37:00Z"), friEvening))
+        assertEquals("This fills at today's closing price.", PracticeOrderCopy.line(order(PracticeOrderDto.PENDING, "2026-12-03T10:00:00Z"), now))
+        assertEquals("Waiting for the official price, usually by the next morning.", PracticeOrderCopy.line(order(PracticeOrderDto.PENDING, "2026-12-03T10:00:00Z"), Instant.parse("2026-12-03T12:00:00Z")))
+        assertEquals("Waiting for the official price, usually by the next morning.", PracticeOrderCopy.line(order(PracticeOrderDto.PENDING), now))
+        assertEquals("Filled at once at your live Upstox price.", PracticeOrderCopy.line(order(PracticeOrderDto.FILLED, basis = "USER_QUOTE"), now))
+        assertEquals("Filled at the official opening price.", PracticeOrderCopy.line(order(PracticeOrderDto.FILLED, basis = "OPEN"), now))
+        assertEquals("Filled at the official closing price.", PracticeOrderCopy.line(order(PracticeOrderDto.FILLED, basis = "CLOSE"), now))
+        assertEquals("Not filled: not enough practice money at the fill price.", PracticeOrderCopy.line(order(PracticeOrderDto.REJECTED, reject = "INSUFFICIENT_CASH_AT_FILL"), now))
+        assertEquals("Not filled: refused.", PracticeOrderCopy.line(order(PracticeOrderDto.REJECTED), now))
     }
 
     @Test

@@ -19,7 +19,9 @@ import com.marksy.os.market.PracticeFollowDto
 import com.marksy.os.market.PracticeHoldingDto
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.practice.PracticeBook
+import com.marksy.os.practice.PracticeBookCopy
 import com.marksy.os.practice.PracticeHoldingLine
+import com.marksy.os.practice.PracticeOrderCopy
 import com.marksy.os.practice.PracticeSession
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -204,10 +206,7 @@ private fun Summary(book: PracticeBook) {
             if (book.live) MarksyBadge("LIVE", MarksyTheme.OnAccent, MarksyTheme.PrimaryEmerald)
         }
         Text(gainText(book), color = tone(book.pnl), style = MarksyType.Small, fontWeight = FontWeight.SemiBold)
-        Text(
-            "Cash left ${MarksyFormat.rupees(a.cash.toDouble())} · Holdings ${MarksyFormat.rupees((book.total - a.cash).toDouble())}",
-            color = MarksyTheme.TextSecondary, style = MarksyType.Small
-        )
+        Text(PracticeBookCopy.cashLine(book), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         if (a.pendingOrders > 0) Text(
             "${a.pendingOrders} order${if (a.pendingOrders == 1) "" else "s"} waiting for a price · ${MarksyFormat.rupees(a.reservedCash.toDouble())} set aside",
             color = MarksyTheme.TextMuted, style = MarksyType.Meta
@@ -260,7 +259,7 @@ private fun OrderRow(o: PracticeOrderDto, onCancel: () -> Unit) {
         }
         Text(orderLine(o), color = MarksyTheme.TextMuted, style = MarksyType.Meta)
         if (o.pending) {
-            if (o.fillRule.isNotBlank()) Text(o.fillRule, color = MarksyTheme.TextSecondary, style = MarksyType.Meta)
+            Text(PracticeOrderCopy.line(o, Instant.now()), color = MarksyTheme.TextSecondary, style = MarksyType.Meta)
             if (at(o.fillDueAt)?.isAfter(Instant.now()) == true) MarksyButton("Cancel order", onCancel, style = MarksyButtonStyle.Text, color = MarksyTheme.Negative)
         }
     }
@@ -287,11 +286,6 @@ private fun orderLine(o: PracticeOrderDto): String = when (o.status) {
         o.realisedPnl?.let { "P&L ${MarksyFormat.signedRupees(it.toDouble())}" }
     ).joinToString(" · ")
     PracticeOrderDto.CANCELLED -> shown(o.cancelledAt)?.let { "Cancelled $it" } ?: "Cancelled"
-    PracticeOrderDto.REJECTED -> "Not filled: " + when (o.rejectReason) {
-        "INSUFFICIENT_CASH_AT_FILL" -> "not enough practice money at the fill price"
-        "INSUFFICIENT_HOLDINGS_AT_FILL" -> "not enough shares held at the fill"
-        "NO_PRICE" -> "no price came for it in five sessions"
-        else -> "refused"
-    }
+    PracticeOrderDto.REJECTED -> "Not filled: " + PracticeOrderCopy.rejected(o.rejectReason)
     else -> shown(o.placedAt)?.let { "Placed $it" } ?: "Placed"
 }
