@@ -81,7 +81,8 @@ class TradingIntelligenceScreenTest {
     )
     // Repository reads run on Dispatchers.IO, which waitForIdle does not wait for.
     private fun awaitText(text: String) = compose.waitUntil(20_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
-    private val scorecardFilters = mutableListOf<String>()
+    // The Lifetime and 30-day reads run on two Dispatchers.IO threads at once, so a plain list can lose one.
+    private val scorecardFilters = java.util.concurrent.CopyOnWriteArrayList<String>()
     private var summaryReads = 0
 
     private fun engineCard(id: Int, name: String, invalidated: Int = 12, open: Int = 5, trust: Int = 40) = EntityScorecardDto(
@@ -200,6 +201,8 @@ class TradingIntelligenceScreenTest {
     fun marksyTrackRecordIsThePredictionEngineLedgerScorecard() {
         compose.setContent { TradingIntelligenceScreen(PaddingValues(), selectedFilter = "History", marketRepository = repository(), historyScope = HistoryScope.MARKSY) }
         awaitText("MARKSY · LAST 30 DAYS · 55 COMPLETED")
+        // The strip needs only the 30-day read; the Lifetime read runs alongside it and can land later.
+        compose.waitUntil(20_000) { scorecardFilters.size == 2 }
 
         compose.onNodeWithText("20 succeeded · 25 failed · 10 expired · 36.4% hit").assertIsDisplayed()
         assertEquals(listOf("caller?", "caller?period=LAST_30_DAYS"), scorecardFilters.sorted())
