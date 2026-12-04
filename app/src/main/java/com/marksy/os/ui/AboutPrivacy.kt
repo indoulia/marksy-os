@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Password
 import androidx.compose.material.icons.outlined.PersonPin
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -67,19 +68,21 @@ internal object PrivacyCopy {
             "SENT TO MARKSY", TrackTone.WARNING, listOf(
                 PrivacyItem(Icons.Outlined.CloudUpload, "Tips from apps, channels and groups", "The tip's text, the app, the channel name and the time."),
                 PrivacyItem(Icons.Outlined.AccountCircle, "Your account", "Your Marksy user id and password, to sign in."),
+                PrivacyItem(Icons.Outlined.PhoneAndroid, "Sign-in details", "The internet address and phone model each sign-in came from."),
                 PrivacyItem(Icons.Outlined.ShowChart, "What you do in Marksy", "Practice orders, follows and the tests you run.")
             )
         ),
         PrivacySection(
             "OTHER COMPANIES", TrackTone.NEUTRAL, listOf(
                 PrivacyItem(Icons.Outlined.SwapHoriz, "Upstox", "Your phone asks Upstox for prices and holdings with your own token. Marksy places no real orders."),
-                PrivacyItem(Icons.Outlined.Block, "No ads, no tracking", "No advertising or analytics tools are in the app.")
+                PrivacyItem(Icons.Outlined.Image, "Google ML Kit", "Reads screenshot text on this phone. Google gets usage and error data, never the picture or text."),
+                PrivacyItem(Icons.Outlined.Block, "No ads, no analytics", "No advertising or analytics tools are in the app.")
             )
         ),
         PrivacySection(
             "DELETE", TrackTone.NEGATIVE, listOf(
-                PrivacyItem(Icons.Outlined.DeleteOutline, "On this phone", "Settings › Local data clears captured notifications. Uninstalling removes everything."),
-                PrivacyItem(Icons.Outlined.AccountCircle, "Your Marksy account", "Ask Marksy support to delete your account and its data.")
+                PrivacyItem(Icons.Outlined.DeleteOutline, "On this phone", "Clear All Data removes tips, watchlists, Upstox, sign-in and Practice mode."),
+                PrivacyItem(Icons.Outlined.AccountCircle, "Your Marksy account", "Delete my account removes it, practice money, follows and settings. Tips it sent stay, without your name.")
             )
         )
     )
@@ -128,7 +131,7 @@ internal fun PrivacyContent() {
 }
 
 @Composable
-private fun PrivacyLine(item: PrivacyItem, tint: Color) {
+internal fun PrivacyLine(item: PrivacyItem, tint: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.ListGap)) {
         MarksyIconDisc(item.icon, tint, MarksyTheme.SurfaceHigh)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
@@ -140,7 +143,7 @@ private fun PrivacyLine(item: PrivacyItem, tint: Color) {
 
 /** One compact Settings line: icon, title, a short value, chevron. */
 @Composable
-private fun SettingsRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
+internal fun SettingsRow(icon: ImageVector, title: String, value: String, onClick: () -> Unit) {
     MarksyRowCard(onClick = onClick, onClickLabel = "Open $title") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             Icon(icon, contentDescription = null, tint = MarksyTheme.PrimaryEmerald, modifier = Modifier.size(MarksySize.Icon))

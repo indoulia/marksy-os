@@ -13,9 +13,15 @@ interface AuthApiClient {
     suspend fun login(userId: String, password: String): SessionResponseDto
     suspend fun refresh(currentToken: String): SessionResponseDto
     suspend fun logout(currentToken: String): Boolean
+    /** `DELETE /me/account`; a client without the route answers as a server that lacks it. */
+    suspend fun deleteAccount(currentToken: String) { throw AuthApiException("Account deletion is not available", 404) }
 }
 
-class AuthApiException(message: String) : IOException(message)
+/** A 4xx answer (or a refused redirect): the request itself was rejected. */
+class AuthApiException(message: String, val status: Int = 0) : IOException(message)
+
+/** A 5xx answer: the server failed, the request may be fine. */
+class AuthServerException(message: String, val status: Int) : IOException(message)
 
 /** `POST /auth/login`, `/auth/refresh`, `/auth/logout` against `marksy-api`'s
  * already-existing session auth (EPIC-M3.12) -- the same mechanism the
@@ -35,6 +41,10 @@ class RealAuthApiClient(baseUrl: String) : AuthApiClient {
     override suspend fun logout(currentToken: String): Boolean {
         val envelope = execute("POST", "$base/auth/logout", bearer = currentToken)
         return envelope.optJSONObject("data")?.optBoolean("revoked", false) ?: false
+    }
+
+    override suspend fun deleteAccount(currentToken: String) {
+        execute("DELETE", "$base/me/account", bearer = currentToken)
     }
 
     private suspend fun execute(method: String, url: String, payload: JSONObject? = null, bearer: String? = null): JSONObject =
@@ -70,8 +80,8 @@ class RealAuthApiClient(baseUrl: String) : AuthApiClient {
                 }.orEmpty()
                 if (code !in 200..299) {
                     val detail = errorDetail(response)
-                    if (code in 400..499) throw AuthApiException("Marksy auth returned HTTP $code$detail")
-                    throw IOException("Marksy auth returned HTTP $code$detail")
+                    if (code in 400..499) throw AuthApiException("Marksy auth returned HTTP $code$detail", code)
+                    throw AuthServerException("Marksy auth returned HTTP $code$detail", code)
                 }
                 JSONObject(response)
             } catch (cancellation: CancellationException) {

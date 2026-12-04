@@ -152,8 +152,6 @@ class NotificationRepository(
 
     suspend fun event(eventId: Long): NotificationEventEntity? = dao.getById(eventId)
 
-    suspend fun clearAll() = dao.deleteAll()
-
     suspend fun delete(eventId: Long): Boolean = dao.deleteById(eventId) > 0
 
     /** Undo for delete: re-inserts the exact row, id included. */
