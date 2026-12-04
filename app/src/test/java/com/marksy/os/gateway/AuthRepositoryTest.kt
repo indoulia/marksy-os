@@ -23,8 +23,10 @@ private class FakeAuthApiClient(
     private val loginError: Throwable? = null,
     private val refreshResult: SessionResponseDto? = null,
     private val refreshError: Throwable? = null,
-    private val refreshDelayMs: Long = 0
+    private val refreshDelayMs: Long = 0,
+    private val deleteError: Throwable? = null
 ) : AuthApiClient {
+    val deletedWith = mutableListOf<String>()
     var refreshCallCount = 0
     val logins = mutableListOf<Pair<String, String>>()
     override suspend fun login(userId: String, password: String): SessionResponseDto {
@@ -37,6 +39,10 @@ private class FakeAuthApiClient(
         return refreshError?.let { throw it } ?: refreshResult!!
     }
     override suspend fun logout(currentToken: String): Boolean = true
+    override suspend fun deleteAccount(currentToken: String) {
+        deleteError?.let { throw it }
+        deletedWith += currentToken
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -290,5 +296,41 @@ class AuthRepositoryTest {
         assertTrue(!store.hasCredentials())
         assertNull(store.lastUserId())
         assertTrue(repository.loginWithSavedPassword("prsingh", remember = true).isFailure)
+    }
+
+    // Play account deletion: the server deletes, then this phone forgets the session and the saved password.
+    @Test
+    fun deleteAccountSignsOutOnlyAfterTheServerDeletes() = runBlocking {
+        val store = AuthSessionStore(context)
+        store.saveSession("sess_live", "prsingh", System.currentTimeMillis() + 6 * 60 * 60 * 1000L, remember = true)
+        store.saveCredentials("prsingh", "pw")
+        val fake = FakeAuthApiClient()
+
+        assertEquals(AccountDeletion.DELETED, AuthRepository(fake, store).deleteAccount())
+
+        assertEquals(listOf("sess_live"), fake.deletedWith)
+        assertNull(store.getToken())
+        assertEquals(false, store.hasCredentials())
+    }
+
+    // 404/405 and 5xx: the route is not deployed or the server is down; 401: sign in again. Nothing is forgotten.
+    @Test
+    fun deleteAccountFailuresKeepTheSession() = runBlocking {
+        val cases = listOf(
+            AuthApiException("HTTP 404", 404) to AccountDeletion.UNAVAILABLE,
+            AuthApiException("HTTP 405", 405) to AccountDeletion.UNAVAILABLE,
+            AuthServerException("HTTP 503", 503) to AccountDeletion.UNAVAILABLE,
+            AuthApiException("HTTP 401", 401) to AccountDeletion.SIGN_IN_NEEDED,
+            AuthServerException("HTTP 500", 500) to AccountDeletion.FAILED,
+            java.io.IOException("offline") to AccountDeletion.FAILED
+        )
+        cases.forEach { (error, expected) ->
+            val store = AuthSessionStore(context)
+            store.saveSession("sess_live", "prsingh", System.currentTimeMillis() + 6 * 60 * 60 * 1000L, remember = true)
+            assertEquals(error.message, expected, AuthRepository(FakeAuthApiClient(deleteError = error), store).deleteAccount())
+            assertEquals("sess_live", store.getToken())
+        }
+        AuthSessionStore(context).clearSession()
+        assertEquals(AccountDeletion.SIGN_IN_NEEDED, AuthRepository(FakeAuthApiClient(), AuthSessionStore(context)).deleteAccount())
     }
 }

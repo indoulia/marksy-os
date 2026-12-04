@@ -218,6 +218,14 @@ class MainActivity : ComponentActivity() {
 
     private fun openBatterySettings() = startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
     private fun openNotificationAccess() = startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+
+    /** Clear All Data, and the phone half of Delete my account; the app starts over signed out. */
+    private suspend fun wipeThisPhone() {
+        TradingDeliveryScheduler.cancelPendingDelivery(applicationContext)
+        com.marksy.os.data.LocalDataWipe.run(applicationContext)
+        TradingDeliveryScheduler.schedule(applicationContext)
+        recreate()
+    }
     private fun openWhatsAppConnector() = startActivity(Intent(this, WhatsAppSettingsActivity::class.java))
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -984,10 +992,10 @@ class MainActivity : ComponentActivity() {
                     upstoxConfigured = upstoxLive !is UpstoxLiveState.NotConfigured,
                     openHealth = { showHealth = true },
                     openValidation = { showValidation = true },
-                    clearAll = {
-                        TradingDeliveryScheduler.cancelPendingDelivery(applicationContext)
-                        repository.clearAll()
-                        TradingDeliveryScheduler.schedule(applicationContext)
+                    clearAll = ::wipeThisPhone,
+                    deleteAccount = {
+                        MarksyContainer.authRepository(applicationContext).deleteAccount()
+                            .also { if (it == com.marksy.os.gateway.AccountDeletion.DELETED) wipeThisPhone() }
                     },
                     openTimeline = { showTimeline = true },
                     openCalendar = { showCalendar = true },
@@ -1099,6 +1107,7 @@ class MainActivity : ComponentActivity() {
     openHealth: () -> Unit,
     openValidation: () -> Unit,
     clearAll: suspend () -> Unit,
+    deleteAccount: suspend () -> com.marksy.os.gateway.AccountDeletion,
     openTimeline: () -> Unit,
     openCalendar: () -> Unit,
     openInsights: () -> Unit,
@@ -1219,11 +1228,12 @@ class MainActivity : ComponentActivity() {
         item { SettingsCard("Watchlists", "${watchlists.size} LISTS", "Delete a watchlist and the stocks in it.") { MarksyButton("Manage Watchlists", onClick = { managingWatchlists = true }) } }
         item { SettingsCard("Local data", "7d / 30d", if (inbox) "Notifications expire after 7 days; trading events retained 30 days." else "Captured tips are kept for 30 days.") { MarksyButton(if (clearing) "Clearing…" else "Clear All Data", onClick = { showClear = true }, enabled = !clearing, color = MarksyTheme.Negative) } }
         item { com.marksy.os.ui.PrivacyRow() }
+        item { com.marksy.os.ui.DeleteAccountRow(signedIn = signedInUserId != null, deleteAccount = deleteAccount) }
         item { com.marksy.os.ui.AboutRow() }
     }
     if (showZonePicker) com.marksy.os.ui.TimeZoneConverterDialog { showZonePicker = false }
     if (managingWatchlists) com.marksy.os.ui.ManageWatchlistsDialog(watchlist, watchlists, watchItems) { managingWatchlists = false }
-    if (showClear) com.marksy.os.ui.MarksyDialog(onDismissRequest = { if (!clearing) showClear = false }, title = { Text("Clear local data?", color = MarksyTheme.TextPrimary) }, text = { Text("This removes captured notifications and trading intelligence stored on this device.", color = MarksyTheme.TextSecondary) }, confirmButton = { MarksyButton("Clear", onClick = { clearing = true; scope.launch { try { clearAll() } finally { clearing = false; showClear = false } } }, style = MarksyButtonStyle.Text, color = MarksyTheme.Negative, enabled = !clearing) }, dismissButton = { MarksyButton("Cancel", onClick = { showClear = false }, style = MarksyButtonStyle.Text, color = MarksyTheme.TextSecondary, enabled = !clearing) })
+    if (showClear) com.marksy.os.ui.ClearDataDialog(clearing, onConfirm = { clearing = true; scope.launch { try { clearAll() } finally { clearing = false; showClear = false } } }, onDismiss = { showClear = false })
 }
 
 @Composable private fun SettingsCard(title: String, status: String, description: String, trailing: (@Composable () -> Unit)? = null, action: (@Composable () -> Unit)? = null) {

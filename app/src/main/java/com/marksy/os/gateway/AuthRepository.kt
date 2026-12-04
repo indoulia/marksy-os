@@ -94,6 +94,29 @@ class AuthRepository(private val client: AuthApiClient, private val store: AuthS
         store.markSignedOut()
     }
 
+    /** Deletes the account on the server, then forgets the session and saved password; local data is the caller's to wipe. */
+    suspend fun deleteAccount(): AccountDeletion = withContext(Dispatchers.IO) {
+        val token = currentToken() ?: return@withContext AccountDeletion.SIGN_IN_NEEDED
+        try {
+            client.deleteAccount(token)
+            store.clearSession()
+            store.forgetCredentials()
+            AccountDeletion.DELETED
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: AuthApiException) {
+            when (error.status) {
+                401, 403 -> AccountDeletion.SIGN_IN_NEEDED
+                404, 405 -> AccountDeletion.UNAVAILABLE
+                else -> AccountDeletion.FAILED
+            }
+        } catch (error: AuthServerException) {
+            if (error.status in UNAVAILABLE_STATUSES) AccountDeletion.UNAVAILABLE else AccountDeletion.FAILED
+        } catch (error: Exception) {
+            AccountDeletion.FAILED
+        }
+    }
+
     /** Silent sign-in with "Remember me" credentials; call under [refreshMutex]. */
     private suspend fun signInAgain(): String? {
         if (!store.canSignInSilently()) return null
@@ -131,5 +154,11 @@ class AuthRepository(private val client: AuthApiClient, private val store: AuthS
         // MarksyGatewayProvider constructs a fresh AuthRepository on every call, but they all
         // back the same one real session, so the lock must too.
         val refreshMutex = Mutex()
+
+        // Not deployed yet, or the server is down: say so plainly rather than "failed".
+        val UNAVAILABLE_STATUSES = setOf(501, 502, 503, 504)
     }
 }
+
+/** `DELETE /me/account` as the Settings sheet tells it. */
+enum class AccountDeletion { DELETED, UNAVAILABLE, SIGN_IN_NEEDED, FAILED }
