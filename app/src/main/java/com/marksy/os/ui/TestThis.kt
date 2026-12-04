@@ -8,7 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -17,6 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.marksy.os.MarksyFormat
 import com.marksy.os.market.AgainstIndexCopy
@@ -227,53 +229,52 @@ private fun LazyListScope.tipResultItems(m: TipAgainstIndexDto) {
 }
 
 private fun LazyListScope.resultItems(r: RuleBacktestDto) {
-    // Too few trades: the warning comes before any figure, and every return is shown grey.
-    if (r.tooFewTrades) item(key = "few") {
-        MarksyRowCard(border = MarksyTheme.flagBorder(MarksyTheme.Warning), fill = MarksyTheme.BadgeImportantBg) {
-            Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                Icon(Icons.Default.WarningAmber, contentDescription = null, tint = MarksyTheme.Warning, modifier = Modifier.size(MarksySize.Icon))
-                Text(r.warning ?: "Too few trades to judge; this could be luck.", color = MarksyTheme.Warning, style = MarksyType.Small)
+    item(key = "result") { RuleResult(r) }
+}
+
+/** Verdict against buy and hold, the money over time, three bars on one scale, then trade and fall pills; the rest behind "i". */
+@Composable
+private fun RuleResult(r: RuleBacktestDto) {
+    var open by remember(r) { mutableStateOf(false) }
+    val tint = r.toneOf(r.returnPct).color()
+    MarksyCard {
+        Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                Text(
+                    "${r.ruleLabel.ifBlank { r.rule }} · ${r.period}", color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                VerdictPill(SheetVisuals.ruleVerdict(r))
             }
+            Text(RuleBacktestCopy.span(r), color = if (r.shorterThanAsked) MarksyTheme.Warning else MarksyTheme.TextMuted, style = MarksyType.Meta)
         }
-    }
-    item(key = "how") {
-        MarksyCard {
-            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-                Text(r.ruleHow.ifBlank { r.ruleLabel }, color = MarksyTheme.TextPrimary, style = MarksyType.Body)
-                Text(RuleBacktestCopy.span(r), color = if (r.shorterThanAsked) MarksyTheme.Warning else MarksyTheme.TextMuted, style = MarksyType.Meta)
+        val (ruleLine, holdLine) = r.chartLines()
+        if (ruleLine.size >= 2) Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+            Box(Modifier.clearAndSetSemantics { contentDescription = "Money over time: this rule ${percentOf(r.returnPct)}, buy and hold ${percentOf(r.buyHoldReturnPct)}" }) {
+                ReturnLines(ruleLine, holdLine, tint, MarksySize.ChartMini, dashedColor = MarksyTheme.TextMuted)
             }
-        }
-    }
-    item(key = "returns") {
-        MarksyStatRow {
-            MarksyStat("Return after costs", percentOf(r.returnPct), Modifier.weight(1f), r.toneOf(r.returnPct).color(), "${rupeesOf(r.startingAmount)} → ${rupeesOf(r.endAmount)}")
-            MarksyStat("Buy and hold", percentOf(r.buyHoldReturnPct), Modifier.weight(1f), r.toneOf(r.buyHoldReturnPct).color(), "${rupeesOf(r.startingAmount)} → ${rupeesOf(r.buyHoldEndAmount)}")
-        }
-    }
-    item(key = "trades") {
-        MarksyStatRow {
-            MarksyStat("Trades", "${r.trades}", Modifier.weight(1f), note = if (r.holdingAtEnd) "Last one still open" else null)
-            MarksyStat("Deepest fall", percentOf(r.deepestFallPct), Modifier.weight(1f), r.toneOf(r.deepestFallPct).color())
-        }
-    }
-    r.indexReturnPct?.let { index ->
-        item(key = "index") {
-            Text("${r.indexName.ifBlank { "The index" }} over the same days: ${percentOf(index)}, no costs", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
-        }
-    }
-    val (ruleLine, holdLine) = r.chartLines()
-    if (ruleLine.size >= 2) item(key = "chart") {
-        val tint = r.toneOf(r.returnPct).color()
-        MarksyCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                Text("${rupeesOf(r.startingAmount)} over time".uppercase(), color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap, Alignment.End)) {
                 LegendLine(tint, dashed = false, "this rule")
                 LegendLine(MarksyTheme.TextMuted, dashed = true, "buy and hold")
             }
-            ReturnLines(ruleLine, holdLine, tint, MarksySize.ChartSmall, dashedColor = MarksyTheme.TextMuted)
         }
+        Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            val scale = SheetVisuals.bars(listOf(r.returnPct, r.buyHoldReturnPct, r.indexReturnPct).map { it?.toDouble() })
+            ComparisonBar("This rule", percentOf(r.returnPct), scale.shares[0], tint, scale.diverging, description = "This rule ${percentOf(r.returnPct)} after costs")
+            ComparisonBar("Buy & hold", percentOf(r.buyHoldReturnPct), scale.shares[1], r.toneOf(r.buyHoldReturnPct).color(), scale.diverging, description = "Buy and hold ${percentOf(r.buyHoldReturnPct)}")
+            r.indexReturnPct?.let { index ->
+                val name = r.indexName.ifBlank { "The index" }
+                ComparisonBar(name, percentOf(index), scale.shares[2], MarksyTheme.TextMuted, scale.diverging, valueColor = MarksyTheme.TextSecondary, description = "$name over the same days ${percentOf(index)}, no costs")
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+            VerdictPill(SheetVisuals.tradesPill(r))
+            VerdictPill("Deepest fall ${percentOf(r.deepestFallPct)}", TrackTone.NEUTRAL)
+            Spacer(Modifier.weight(1f))
+            MarksyInfoButton(open, { open = !open }, "this result")
+        }
+        if (open) MarksyInfoNote(SheetVisuals.ruleNotes(r).map { null to it })
     }
-    item(key = "notice") { Text(r.notice, color = MarksyTheme.TextMuted, style = MarksyType.Meta) }
 }
 
 internal fun BacktestTone.color(): Color = when (this) {
@@ -284,4 +285,3 @@ internal fun BacktestTone.color(): Color = when (this) {
 
 private fun percentOf(v: BigDecimal) = MarksyFormat.percent(v.toDouble(), 1)
 
-private fun rupeesOf(v: BigDecimal) = MarksyFormat.rupees(v.toDouble(), 0)

@@ -150,9 +150,11 @@ object ScorecardGraphics {
     }
 }
 
-/** A 0–1 ring; [dashed] draws the grey outline used while a value is unknown. */
+/** A 0–1 ring; [dashed] draws the grey outline used while a value is unknown; [track] must differ from the surface behind it. */
 @Composable
-internal fun ValueRing(fraction: Float, color: Color, size: Dp, stroke: Dp, dashed: Boolean = false, content: @Composable BoxScope.() -> Unit = {}) {
+internal fun ValueRing(
+    fraction: Float, color: Color, size: Dp, stroke: Dp, dashed: Boolean = false, track: Color = MarksyTheme.SurfaceRaised, content: @Composable BoxScope.() -> Unit = {}
+) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = stroke.toPx()
@@ -161,7 +163,7 @@ internal fun ValueRing(fraction: Float, color: Color, size: Dp, stroke: Dp, dash
             if (dashed) {
                 drawCircle(MarksyTheme.TextMuted, radius = (this.size.minDimension - w) / 2, style = Stroke(MarksyDraw.Fine.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dash.toPx(), MarksyDraw.DashGap.toPx()))))
             } else {
-                drawArc(MarksyTheme.SurfaceRaised, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(w))
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(w))
                 if (fraction > 0f) drawArc(color, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(w, cap = StrokeCap.Round))
             }
         }
@@ -170,9 +172,9 @@ internal fun ValueRing(fraction: Float, color: Color, size: Dp, stroke: Dp, dash
 }
 
 @Composable
-internal fun TrustRing(trust: Int?, size: Dp, stroke: Dp, numberStyle: TextStyle, caption: Boolean = true) {
+internal fun TrustRing(trust: Int?, size: Dp, stroke: Dp, numberStyle: TextStyle, caption: Boolean = true, track: Color = MarksyTheme.SurfaceRaised) {
     val score = trust?.toDouble()
-    ValueRing(ScorecardGraphics.ringFraction(score), ScorecardGraphics.tone(score), size, stroke, dashed = trust == null) {
+    ValueRing(ScorecardGraphics.ringFraction(score), ScorecardGraphics.tone(score), size, stroke, dashed = trust == null, track = track) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(trust?.toString() ?: "—", color = if (trust == null) MarksyTheme.TextMuted else MarksyTheme.TextPrimary, style = numberStyle, fontWeight = FontWeight.Bold)
             if (caption) Text("TRUST", color = MarksyTheme.TextSecondary, style = MarksyType.Caption)

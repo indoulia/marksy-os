@@ -1,7 +1,23 @@
 package com.marksy.os.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import kotlin.math.abs
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerDefaults
@@ -482,6 +498,130 @@ internal fun Pill(
             maxLines = 1
         )
         count?.let { CountBadge(it, selected) }
+    }
+}
+
+/**
+ * The small "i" beside a block: a tap shows or hides its explanation ([MarksyInfoNote]). It takes an icon's room in the row,
+ * and its [MarksySize.Touch] target overhangs that room evenly, so a caption row stays caption-high.
+ */
+@Composable
+fun MarksyInfoButton(open: Boolean, onToggle: () -> Unit, about: String, modifier: Modifier = Modifier) {
+    Box(modifier.size(MarksySize.Icon), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.requiredSize(MarksySize.Touch).clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = if (open) "Hide" else "Explain", onClick = onToggle)
+                .semantics { contentDescription = "About $about"; stateDescription = if (open) "Explanation shown" else "Explanation hidden" },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (open) Icons.Filled.Info else Icons.Outlined.Info, contentDescription = null,
+                tint = if (open) MarksyTheme.PrimaryEmerald else MarksyTheme.TextSecondary, modifier = Modifier.size(MarksySize.Icon)
+            )
+        }
+    }
+}
+
+/** A block's caption row: caps [caption], any [trailing] pills, then the "i" when [onToggle] is set. */
+@Composable
+fun MarksyInfoCaption(caption: String, open: Boolean, onToggle: (() -> Unit)?, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+        Text(caption, color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        trailing()
+        onToggle?.let { MarksyInfoButton(open, it, caption.lowercase()) }
+    }
+}
+
+/** The explanation behind an "i": small text on the high surface; a section's label, when given, heads its text. */
+@Composable
+fun MarksyInfoNote(sections: List<Pair<String?, String>>, modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxWidth().clip(MarksyShape.Chip).background(MarksyTheme.SurfaceHigh).padding(horizontal = MarksySpace.ListGap, vertical = MarksySpace.Gap),
+        verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
+    ) {
+        sections.forEach { (label, text) ->
+            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+                label?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel) }
+                Text(text, color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+            }
+        }
+    }
+}
+
+/** A verdict in a few words on its tone's tint (Weak, Behind the index); [up] adds a rising or falling arrow, [small] fits a caption row. */
+@Composable
+internal fun VerdictPill(text: String, tone: TrackTone, modifier: Modifier = Modifier, up: Boolean? = null, small: Boolean = false) {
+    val fg = if (tone == TrackTone.NEUTRAL || tone == TrackTone.MUTED) MarksyTheme.TextSecondary else trackColor(tone)
+    val bg = when (tone) {
+        TrackTone.POSITIVE -> MarksyTheme.BadgeTradingBg
+        TrackTone.NEGATIVE -> MarksyTheme.BadgeUrgentBg
+        TrackTone.WARNING -> MarksyTheme.BadgeImportantBg
+        else -> MarksyTheme.SurfaceHigh
+    }
+    Row(
+        modifier.clip(MarksyShape.Pill).background(bg)
+            .padding(horizontal = if (small) MarksySpace.Gap else MarksySpace.ListGap, vertical = if (small) MarksySpace.Hair else MarksySpace.Tight),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)
+    ) {
+        up?.let { Icon(if (it) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = fg, modifier = Modifier.size(MarksySize.IconSmall)) }
+        Text(text, color = fg, style = if (small) MarksyType.Caption else MarksyType.Meta, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun VerdictPill(v: Verdict, modifier: Modifier = Modifier, small: Boolean = false) = VerdictPill(v.text, v.tone, modifier, v.up, small)
+
+/**
+ * One row of a comparison block: [label], its bar and [value]. [share] comes from SheetVisuals.bars so a block shares one scale;
+ * [diverging] bars grow left or right of a centre line. A screen reader hears [description] instead of the parts.
+ */
+@Composable
+internal fun ComparisonBar(
+    label: String, value: String, share: Float, color: Color, diverging: Boolean, modifier: Modifier = Modifier,
+    valueColor: Color = color, description: String = "$label $value"
+) {
+    Row(
+        modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
+    ) {
+        Text(label, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(MarksySize.ColumnLabel))
+        Canvas(Modifier.weight(1f).height(MarksySize.BarThick)) {
+            val r = size.height / 2
+            drawRoundRect(MarksyTheme.SurfaceHigh, cornerRadius = CornerRadius(r))
+            val zero = if (diverging) size.width / 2 else 0f
+            val length = (if (diverging) size.width / 2 else size.width) * abs(share)
+            if (length > 0f) {
+                drawRoundRect(color, Offset(if (share < 0) zero - length else zero, 0f), Size(length, size.height), CornerRadius(r))
+                // The end on the centre line is square, so a bar reads as starting there.
+                if (diverging) minOf(r, length).let { sq -> drawRect(color, Offset(if (share < 0) zero - sq else zero, 0f), Size(sq, size.height)) }
+            }
+            if (diverging) drawLine(MarksyTheme.TextMuted, Offset(zero, 0f), Offset(zero, size.height), MarksyDraw.Hairline.toPx())
+        }
+        Text(value, color = valueColor, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = MarksySize.ColumnValue))
+    }
+}
+
+/** Counts as one bar split by share (hits against misses), each count named under its end; a screen reader hears them as a sentence. */
+@Composable
+internal fun SplitBar(parts: List<SplitPart>, modifier: Modifier = Modifier) {
+    val shares = ScorecardGraphics.shares(parts.map { it.count })
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = SheetVisuals.splitDescription(parts) }, verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+        Canvas(Modifier.fillMaxWidth().height(MarksySize.BarThick).clip(CircleShape).background(MarksyTheme.SurfaceHigh)) {
+            var x = 0f
+            shares.forEachIndexed { i, s ->
+                val w = size.width * s
+                if (w > 0f) drawRect(trackColor(parts[i].tone), Offset(x, 0f), Size(w, size.height))
+                x += w
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            parts.forEach { p ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+                    Box(Modifier.size(MarksySize.Dot).clip(CircleShape).background(trackColor(p.tone)))
+                    Text("${p.count} ${p.label}", color = MarksyTheme.TextPrimary, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
