@@ -289,6 +289,7 @@ class MainActivity : ComponentActivity() {
         }
         val todayDigest = remember(inboxEvents) { DailyDigestModel.build(inboxEvents) }
         val askConversation = remember { mutableStateListOf<AskExchange>() }
+        val tradingAsk = remember { mutableStateListOf<com.marksy.os.ask.TradingAsk.Exchange>() }
 
         var selectedTab by rememberSaveable { mutableIntStateOf(homeTab) }
         var inboxFilterName by rememberSaveable { mutableStateOf(if (inbox) SmartInboxModel.Filter.ALL.name else com.marksy.os.ui.InboxCapturedFilter) }
@@ -394,7 +395,7 @@ class MainActivity : ComponentActivity() {
         // Loading Gemma takes seconds; start when Ask opens so the first question isn't the one that waits.
         LaunchedEffect(showAsk) {
             val gemma = com.marksy.os.ai.MediaPipeGemmaBackend.ID
-            if (showAsk) runCatching {
+            if (showAsk && inbox) runCatching {
                 val ai = MarksyContainer.intelligence(applicationContext)
                 if (ai.refresh().any { (info, state) -> info.id == gemma && state == com.marksy.os.ai.ModelState.READY }) ai.prepare(gemma)
             }
@@ -662,8 +663,8 @@ class MainActivity : ComponentActivity() {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.ListGap), verticalAlignment = Alignment.CenterVertically) {
                             if (com.marksy.os.practice.PracticeMode.on) com.marksy.os.ui.PracticePill { closeSubScreens(); selectedTab = tabs.size }
-                            // Ask answers from the inbox, so it is parked with it.
-                            if (inbox) HeaderIconBadge(icon = Icons.Default.AutoAwesome, contentDescription = "Ask Marksy") { closeSubScreens(); showAsk = true }
+                            // The inbox Ask is parked with the inbox; the trading-only Ask has its own switch.
+                            if (inbox || Features.ASK_TRADING) HeaderIconBadge(icon = Icons.Default.AutoAwesome, contentDescription = "Ask Marksy") { closeSubScreens(); showAsk = true }
                             if (inbox) HeaderIconBadge(icon = Icons.Default.EventNote, contentDescription = "Plan") { closeSubScreens(); showPlan = true }
                             HeaderIconBadge(icon = Icons.Default.Person, contentDescription = "Profile & settings") { closeSubScreens(); selectedTab = tabs.size }
                         }
@@ -778,7 +779,24 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
-                showAsk -> AskMarksyScreen(
+                showAsk && !inbox && Features.ASK_TRADING -> com.marksy.os.ui.TradingAskScreen(
+                    padding,
+                    remember { com.marksy.os.ask.TradingAsk.Data(MarksyContainer.marketIntelligence(applicationContext)) { com.marksy.os.portfolio.PortfolioRepository(applicationContext).cached() } },
+                    tradingAsk
+                ) { o ->
+                    showAsk = false
+                    when (o) {
+                        is com.marksy.os.ask.TradingAsk.Open.Trading -> { tradingFilter = o.view; selectedTab = 3 }
+                        com.marksy.os.ask.TradingAsk.Open.Market -> { marketTabName = MarketTab.OVERVIEW.name; selectedTab = 2 }
+                        com.marksy.os.ask.TradingAsk.Open.Holdings -> { marketTabName = MarketTab.PORTFOLIO.name; selectedTab = 2 }
+                        is com.marksy.os.ask.TradingAsk.Open.Stock -> openStockFrom(o.symbol, "ask")
+                        is com.marksy.os.ask.TradingAsk.Open.Source -> openScorecard(o.source)
+                        com.marksy.os.ask.TradingAsk.Open.Practice -> showPractice = true
+                        com.marksy.os.ask.TradingAsk.Open.Strategies -> showStrategies = true
+                        is com.marksy.os.ask.TradingAsk.Open.Strategy -> { strategyId = o.versionId; strategyLabel = o.label }
+                    }
+                }
+                showAsk && inbox -> AskMarksyScreen(
                     padding, inboxEvents, market, openEvent, askConversation,
                     askGrounded = { q, prev -> askRepository.ask(q, prev) },
                     askRouted = { q, prev, intents -> askRepository.askIf(q, prev, intents) },
