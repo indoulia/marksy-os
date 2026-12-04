@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import com.marksy.os.MarksyFormat
 import com.marksy.os.market.AgainstIndexCopy
-import com.marksy.os.market.AgainstIndexVerdict
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
 import com.marksy.os.market.ScorecardQuery
@@ -32,50 +35,49 @@ internal fun MarketDataState<SourceAgainstIndexDto>?.shown(): Boolean = this != 
 @Composable
 internal fun AgainstIndexCard(state: MarketDataState<SourceAgainstIndexDto>?, caption: String = "AGAINST THE INDEX") {
     if (state == null || !state.shown()) return
-    MarksyCard {
-        Text(caption, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1)
-        AgainstIndexLines(state)
-    }
+    MarksyCard { AgainstIndexBlock(state, caption) }
 }
 
+/** The verdict pill, this source beside the Nifty 50 as two bars on one scale, and how many beat it; the caveats sit behind "i". */
 @Composable
-internal fun AgainstIndexLines(state: MarketDataState<SourceAgainstIndexDto>) {
-    when (state) {
-        MarketDataState.Loading -> MarksyInlineLoader("Checking against the index…")
-        is MarketDataState.Error -> Text(state.message, color = MarksyTheme.TextSecondary, style = MarksyType.Small)
-        is MarketDataState.Loaded -> AgainstIndexFigures(state.value)
-        is MarketDataState.Stale -> AgainstIndexFigures(state.value)
-        else -> Unit
+internal fun AgainstIndexBlock(state: MarketDataState<SourceAgainstIndexDto>, caption: String) {
+    val a = when (state) {
+        is MarketDataState.Loaded -> state.value
+        is MarketDataState.Stale -> state.value
+        else -> null
     }
-}
-
-/** After costs, the index over the same days, the edge and how many beat it; every figure grey below the server's minimum. */
-@Composable
-private fun AgainstIndexFigures(a: SourceAgainstIndexDto) {
-    fun perTip(v: BigDecimal?) = v?.let { "${AgainstIndexCopy.percent(it)} a tip" } ?: "—"
-    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
-        if (!a.enoughTips) Text(AgainstIndexCopy.tooFew(a), color = MarksyTheme.Warning, style = MarksyType.Small)
-        Kv("After costs", perTip(a.avgReturnAfterCosts), a.toneOf(a.avgReturnAfterCosts).color())
-        Kv("${AgainstIndexCopy.INDEX}, same days", perTip(a.avgIndexReturn), a.toneOf(a.avgIndexReturn).color())
-        Kv("Edge over the index", perTip(a.avgEdgeOverIndex), a.toneOf(a.avgEdgeOverIndex).color())
-        val range = AgainstIndexCopy.edgeRange(a)
-        val verdict = a.verdict()
-        if (range != null || verdict != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Text(range.orEmpty(), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, modifier = Modifier.weight(1f))
-            verdict?.let { VerdictBadge(it) }
+    var open by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+        MarksyInfoCaption(caption, open, if (a != null) { { open = !open } } else null) {
+            a?.let(SheetVisuals::indexVerdict)?.let { VerdictPill(it, small = true) }
         }
-        Kv("Beat the index", "${a.beatIndex} of ${a.measured}" + (a.beatIndexPct?.let { " · ${MarksyFormat.percent(it.toDouble(), 0, signed = false)}" } ?: ""))
-        Text(
-            "${AgainstIndexCopy.counts(a)} · ${AgainstIndexCopy.percent(a.costRoundTrip, signed = false)} costs taken off each tip",
-            color = MarksyTheme.TextMuted, style = MarksyType.Meta
-        )
-        Text(AgainstIndexCopy.BESIDE_TRUST, color = MarksyTheme.TextMuted, style = MarksyType.Caption)
+        when (state) {
+            MarketDataState.Loading -> MarksyInlineLoader("Checking against the index…")
+            is MarketDataState.Error -> Text(state.message, color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+            else -> a?.let { AgainstIndexBars(it) }
+        }
+        if (open && a != null) MarksyInfoNote(SheetVisuals.indexNotes(a).map { null to it })
     }
 }
 
+/** Every figure grey below the server's minimum, so no average reads as a win or a loss. */
 @Composable
-private fun VerdictBadge(v: AgainstIndexVerdict) = when (v) {
-    AgainstIndexVerdict.AHEAD -> MarksyBadge(v.label, MarksyTheme.Positive, MarksyTheme.BadgeTradingBg)
-    AgainstIndexVerdict.BEHIND -> MarksyBadge(v.label, MarksyTheme.Negative, MarksyTheme.BadgeUrgentBg)
-    AgainstIndexVerdict.NO_EDGE -> MarksyBadge(v.label, MarksyTheme.TextSecondary, MarksyTheme.Track)
+private fun AgainstIndexBars(a: SourceAgainstIndexDto) {
+    fun pct(v: BigDecimal?) = v?.let { AgainstIndexCopy.percent(it) } ?: "—"
+    val scale = SheetVisuals.bars(listOf(a.avgReturnAfterCosts?.toDouble(), a.avgIndexReturn?.toDouble()))
+    ComparisonBar(
+        "This source", pct(a.avgReturnAfterCosts), scale.shares[0], a.toneOf(a.avgReturnAfterCosts).color(), scale.diverging,
+        description = "This source: ${pct(a.avgReturnAfterCosts)} a tip after costs"
+    )
+    ComparisonBar(
+        AgainstIndexCopy.INDEX, pct(a.avgIndexReturn), scale.shares[1], a.toneOf(a.avgIndexReturn).color(), scale.diverging,
+        description = "${AgainstIndexCopy.INDEX} over the same days: ${pct(a.avgIndexReturn)}"
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Beat the index", color = MarksyTheme.TextSecondary, style = MarksyType.Small, modifier = Modifier.weight(1f))
+        Text(
+            "${a.beatIndex} of ${a.measured}" + (a.beatIndexPct?.let { " · ${MarksyFormat.percent(it.toDouble(), 0, signed = false)}" } ?: ""),
+            color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1
+        )
+    }
 }

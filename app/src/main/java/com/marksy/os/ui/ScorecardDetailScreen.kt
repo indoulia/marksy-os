@@ -22,6 +22,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +44,7 @@ import com.marksy.os.market.ScorecardDetailDto
 import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
 import com.marksy.os.market.ScorecardSources
+import com.marksy.os.market.ScorecardTrustDto
 import com.marksy.os.market.SeriesPointDto
 import com.marksy.os.market.SourceAgainstIndexDto
 import com.marksy.os.market.TopSymbolDto
@@ -180,14 +184,16 @@ private fun ScoreCard(d: ScorecardDetailDto, againstIndex: MarketDataState<Sourc
         HitRateBand(d)
         var why by remember { mutableStateOf(false) }
         MarksyButton("Why this score?", onClick = { why = true }, style = MarksyButtonStyle.Text)
-        if (why) WhyScoreSheet(b, engine = d.card.engine == true, againstIndex) { why = false }
+        if (why) WhyScoreSheet(b, engine = d.card.engine == true, againstIndex, d.card.name) { why = false }
     }
 }
 
 /** A source's score explained with its own numbers, then how its closed tips did against the index. */
 @Composable
-internal fun WhyScoreSheet(b: ScorecardBodyDto, engine: Boolean, againstIndex: MarketDataState<SourceAgainstIndexDto>? = null, onDismiss: () -> Unit) {
-    MarksyBottomSheet(onDismissRequest = onDismiss) { WhyScoreContent(b, engine, againstIndex) }
+internal fun WhyScoreSheet(
+    b: ScorecardBodyDto, engine: Boolean, againstIndex: MarketDataState<SourceAgainstIndexDto>? = null, name: String? = null, onDismiss: () -> Unit
+) {
+    MarksyBottomSheet(onDismissRequest = onDismiss) { WhyScoreContent(b, engine, againstIndex, name) }
 }
 
 /** The sheet for a source known only by id (the stock page): its record and its read against the index load when it opens. */
@@ -198,7 +204,7 @@ internal fun WhyScoreSheetFor(repository: MarketIntelligenceRepository, source: 
     val againstIndex = rememberSourceAgainstIndex(repository, source, query)
     MarksyBottomSheet(onDismissRequest = onDismiss) {
         when (val d = detail) {
-            is MarketDataState.Loaded -> WhyScoreContent(d.value.card.body, d.value.card.engine ?: engine, againstIndex)
+            is MarketDataState.Loaded -> WhyScoreContent(d.value.card.body, d.value.card.engine ?: engine, againstIndex, d.value.card.name)
             is MarketDataState.Error -> Text(d.message, color = MarksyTheme.TextSecondary, style = MarksyType.Body, modifier = Modifier.padding(MarksySpace.Wide))
             MarketDataState.Unavailable -> Text("Sign in to your Marksy account in More.", color = MarksyTheme.TextSecondary, style = MarksyType.Body, modifier = Modifier.padding(MarksySpace.Wide))
             else -> MarksyLoader("Loading ${source.name}…")
@@ -206,23 +212,76 @@ internal fun WhyScoreSheetFor(repository: MarketIntelligenceRepository, source: 
     }
 }
 
+/** Verdict, ring and hit/miss split, the score's sum as three tiles, then the index bars; each paragraph sits behind its block's "i". */
 @Composable
-private fun WhyScoreContent(b: ScorecardBodyDto, engine: Boolean, againstIndex: MarketDataState<SourceAgainstIndexDto>?) {
+private fun WhyScoreContent(b: ScorecardBodyDto, engine: Boolean, againstIndex: MarketDataState<SourceAgainstIndexDto>?, name: String?) {
+    val t = b.trust
+    val (measures, sum, rests, blind) = remember(b, engine) { TrustModel.why(b, engine) }
+    var aboutOpen by remember { mutableStateOf(false) }
+    var sumOpen by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide),
-        verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
+        verticalArrangement = Arrangement.spacedBy(MarksySpace.Section)
     ) {
-        Text("Why ${b.trust.trustScore?.toString() ?: "no score"}", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
-        TrustModel.why(b, engine).forEach { (label, text) ->
-            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-                Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
-                Text(text, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
+        Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                Text("Trust", color = MarksyTheme.TextPrimary, style = MarksyType.Heading, modifier = Modifier.weight(1f))
+                VerdictPill(SheetVisuals.trustVerdict(t))
+                MarksyInfoButton(aboutOpen, { aboutOpen = !aboutOpen }, "the Trust score")
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Section)) {
+                Box(Modifier.clearAndSetSemantics { contentDescription = SheetVisuals.ringDescription(t) }) {
+                    TrustRing(t.trustScore, MarksySize.OrbSmall, MarksySize.Bar, MarksyType.Heading, caption = false, track = MarksyTheme.SurfaceHigh)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+                    Text(
+                        listOfNotNull(name, "${b.counts.completed} closed tips").joinToString(" · "), color = MarksyTheme.TextSecondary, style = MarksyType.Small,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                    SplitBar(SheetVisuals.outcomeSplit(b.counts))
+                }
+            }
+            if (aboutOpen) MarksyInfoNote(listOf(measures, rests, blind))
         }
-        if (againstIndex != null && againstIndex.shown()) Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-            Text("AGAINST THE INDEX", color = MarksyTheme.TextMuted, style = MarksyType.Label)
-            AgainstIndexLines(againstIndex)
+        Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+            MarksyInfoCaption(t.trustScore?.let { "HOW THE $it IS MADE" } ?: "HOW A SCORE IS MADE", sumOpen, { sumOpen = !sumOpen })
+            ScoreSum(t)
+            if (sumOpen) MarksyInfoNote(listOf(sum))
         }
+        if (againstIndex != null && againstIndex.shown()) AgainstIndexBlock(againstIndex, "AFTER COSTS, PER TIP")
+    }
+}
+
+/** Low-end hit rate × gain-vs-loss factor = score; until scored, the closed tips a score needs. */
+@Composable
+private fun ScoreSum(t: ScorecardTrustDto) {
+    val score = t.trustScore
+    val low = t.wilsonLowerBound
+    val quality = t.returnQuality
+    if (score == null || low == null || quality == null) {
+        if (t.minimumCompleted > 0) ComparisonBar(
+            "Closed tips", "${t.completed} / ${t.minimumCompleted}", SheetVisuals.progress(t.completed, t.minimumCompleted), MarksyTheme.Warning, diverging = false,
+            description = "${t.completed} of the ${t.minimumCompleted} closed tips a score needs"
+        )
+        return
+    }
+    Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+        SumTile("HIT RATE, LOW END", MarksyFormat.percent(low * 100, 0, signed = false), MarksyTheme.TextPrimary, Modifier.weight(1f))
+        Text("×", color = MarksyTheme.TextMuted, style = MarksyType.Body)
+        SumTile("GAIN VS LOSS", MarksyFormat.number(TrustModel.returnFactor(quality), 2), MarksyTheme.TextPrimary, Modifier.weight(1f))
+        Text("=", color = MarksyTheme.TextMuted, style = MarksyType.Body)
+        SumTile("TRUST", "$score", trackColor(TipTrack.band(score)), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun SumTile(caption: String, value: String, color: Color, modifier: Modifier) {
+    Column(
+        modifier.clip(MarksyShape.Chip).background(MarksyTheme.SurfaceHigh).padding(vertical = MarksySpace.Gap, horizontal = MarksySpace.Tight),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
+    ) {
+        Text(caption, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 2, textAlign = TextAlign.Center)
+        Text(value, color = color, style = MarksyType.Lead, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

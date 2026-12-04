@@ -1,15 +1,25 @@
 package com.marksy.os.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -87,7 +97,7 @@ internal fun PracticeTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
             }
             val done = placed
             when {
-                done != null -> PlacedOrder(done, loaded,
+                done != null -> PlacedOrder(done, loaded, estimate?.tradedValue,
                     onAnother = { placed = null; failure = null; key = UUID.randomUUID().toString() },
                     onPortfolio = { onDismiss(); PracticeNav.portfolio.value = true })
                 account is MarketDataState.Loading -> MarksyInlineLoader("Loading practice money…")
@@ -155,25 +165,63 @@ internal fun PracticeTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
     }
 }
 
+/** Status icon and its one line, a side/quantity/value pill, Placed → Fills → In portfolio, and the money left; details behind "i". */
 @Composable
-private fun PlacedOrder(order: PracticeOrderDto, account: PracticeAccountDto?, onAnother: () -> Unit, onPortfolio: () -> Unit) {
-    val verb = if (order.side == TradeSide.SELL.name) "Sold" else "Bought"
-    if (order.filled) {
-        Text("Practice order filled", color = MarksyTheme.Positive, style = MarksyType.Subhead)
-        Text(
-            "$verb ${order.quantity} ${order.symbol}" + (order.fillPrice?.let { " at ${MarksyFormat.rupees(it.toDouble())}" } ?: "") +
-                (order.cost?.let { " · cost ${MarksyFormat.rupees(it.toDouble())}" } ?: ""),
-            color = MarksyTheme.TextPrimary, style = MarksyType.Body
-        )
-    } else {
-        Text(if (order.pending) "Practice order placed, waiting for its price" else "Practice order ${order.status.lowercase()}", color = MarksyTheme.Warning, style = MarksyType.Subhead)
+private fun PlacedOrder(order: PracticeOrderDto, account: PracticeAccountDto?, approx: BigDecimal?, onAnother: () -> Unit, onPortfolio: () -> Unit) {
+    var open by remember(order.orderId) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = MarksySpace.Inner),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)
+    ) {
+        Icon(orderIcon(order), contentDescription = null, tint = trackColor(SheetVisuals.orderTone(order)), modifier = Modifier.size(MarksySize.AvatarLarge))
+        Text(PracticeOrderCopy.line(order, Instant.now()), color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, textAlign = TextAlign.Center)
+        VerdictPill(SheetVisuals.orderPill(order, approx), TrackTone.NEUTRAL)
     }
-    Text(PracticeOrderCopy.line(order, Instant.now()), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
-    account?.let { Text("Practice money available ${MarksyFormat.rupees(it.availableCash.toDouble())}. Nothing reached your broker.", color = MarksyTheme.TextMuted, style = MarksyType.Meta) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-        MarksyButton("Place another", onAnother, Modifier.weight(1f), style = MarksyButtonStyle.Outlined)
-        MarksyButton("See practice portfolio", onPortfolio, Modifier.weight(1f))
+    OrderSteps(SheetVisuals.orderSteps(order, PracticeSession.IST))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+        Text("Practice money free", color = MarksyTheme.TextSecondary, style = MarksyType.Small, modifier = Modifier.weight(1f))
+        Text(account?.let { MarksyFormat.rupees(it.availableCash.toDouble()) } ?: "—", color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold)
+        MarksyInfoButton(open, { open = !open }, "this practice order")
     }
+    if (open) MarksyInfoNote(SheetVisuals.orderNotes(order).map { null to it })
+    MarksyButton("See practice portfolio", onPortfolio, Modifier.fillMaxWidth())
+    MarksyButton("Place another", onAnother, Modifier.fillMaxWidth(), style = MarksyButtonStyle.Text)
+}
+
+private fun orderIcon(o: PracticeOrderDto): ImageVector = when (o.status) {
+    PracticeOrderDto.FILLED -> Icons.Default.CheckCircle
+    PracticeOrderDto.PENDING -> Icons.Default.Schedule
+    PracticeOrderDto.CANCELLED -> Icons.Default.Block
+    else -> Icons.Default.Cancel
+}
+
+/** Three steps joined by lines; done green, due amber, failed red, to come grey. Read out as one sentence. */
+@Composable
+private fun OrderSteps(steps: List<OrderStep>) {
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = SheetVisuals.stepsDescription(steps) }) {
+        steps.forEachIndexed { i, s ->
+            // Level with the centre of the step's icon row.
+            if (i > 0) Box(Modifier.weight(1f).padding(horizontal = MarksySpace.Gap).padding(top = MarksySpace.Inner).height(MarksyDraw.Line).background(MarksyTheme.Divider))
+            val tone = when (s.state) { StepState.DONE -> TrackTone.POSITIVE; StepState.NOW -> TrackTone.WARNING; StepState.FAILED -> TrackTone.NEGATIVE; StepState.TODO -> TrackTone.MUTED }
+            Column(
+                horizontalAlignment = when (i) { 0 -> Alignment.Start; steps.lastIndex -> Alignment.End; else -> Alignment.CenterHorizontally },
+                verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+                    Icon(stepIcon(s.state), contentDescription = null, tint = trackColor(tone), modifier = Modifier.size(MarksySize.IconSmall))
+                    Text(s.label, color = if (s.state == StepState.TODO) MarksyTheme.TextSecondary else trackColor(tone), style = MarksyType.Meta, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+                s.at?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1) }
+            }
+        }
+    }
+}
+
+private fun stepIcon(state: StepState): ImageVector = when (state) {
+    StepState.DONE -> Icons.Default.CheckCircle
+    StepState.NOW -> Icons.Default.Schedule
+    StepState.FAILED -> Icons.Default.Cancel
+    StepState.TODO -> Icons.Default.RadioButtonUnchecked
 }
 
 @Composable

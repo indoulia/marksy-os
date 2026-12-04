@@ -2,6 +2,8 @@ package com.marksy.os.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
@@ -222,31 +224,64 @@ private fun FollowDialog(s: StrategyDto, account: PracticeAccountDto?, busy: Boo
     var amount by remember(choices) { mutableStateOf(choices.firstOrNull()) }
     MarksyDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Follow ${s.name} with practice money?", color = MarksyTheme.TextPrimary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                if (choices.isEmpty()) Text(
-                    if (account == null) "Reading your practice money…" else "Needs at least ₹10,000 of practice money free.",
-                    color = MarksyTheme.TextSecondary, style = MarksyType.Small
-                )
-                else {
-                    Text("Practice money to set aside".uppercase(), color = MarksyTheme.TextMuted, style = MarksyType.Label)
-                    Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-                        choices.forEach { c -> Pill(rupeesOf(c.toDouble()), selected = c == amount, compact = true) { amount = c } }
-                    }
-                    Text(
-                        "Each settled session adds this strategy's result after costs, scaled to ${rupeesOf((amount ?: 0).toDouble())}, to your practice cash. " +
-                            "It starts with the next session's 09:15 open. Stop any time.",
-                        color = MarksyTheme.TextSecondary, style = MarksyType.Small
-                    )
-                }
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                Text("Follow ${s.name}", color = MarksyTheme.TextPrimary, modifier = Modifier.weight(1f, fill = false))
+                MarksyBadge("PRACTICE", MarksyTheme.Warning, MarksyTheme.BadgeImportantBg)
             }
         },
+        text = { FollowBody(s, account, choices, amount) { amount = it } },
         confirmButton = {
-            MarksyButton("Follow", { amount?.let(onFollow) }, style = MarksyButtonStyle.Text, enabled = !busy && amount != null)
+            MarksyButton(amount?.let { "Follow with ${rupeesOf(it.toDouble())}" } ?: "Follow", { amount?.let(onFollow) }, enabled = !busy && amount != null)
         },
         dismissButton = { MarksyButton("Cancel", onDismiss, style = MarksyButtonStyle.Text, color = MarksyTheme.TextSecondary, enabled = !busy) }
     )
+}
+
+/** Amount chips, the paper days so far, and "Stop any time"; the follow sentence behind "i". */
+@Composable
+private fun FollowBody(s: StrategyDto, account: PracticeAccountDto?, choices: List<Int>, amount: Int?, onAmount: (Int) -> Unit) {
+    var resultsOpen by remember { mutableStateOf(false) }
+    var followOpen by remember { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MarksySpace.Section)) {
+        if (choices.isEmpty()) Text(
+            if (account == null) "Reading your practice money…" else "Needs at least ₹10,000 of practice money free.",
+            color = MarksyTheme.TextSecondary, style = MarksyType.Small
+        )
+        else Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+            choices.forEach { c -> Pill(rupeesOf(c.toDouble()), selected = c == amount, compact = true) { onAmount(c) } }
+        }
+        SoFar(s, resultsOpen) { resultsOpen = !resultsOpen }
+        if (choices.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+                VerdictPill("Stop any time", TrackTone.NEUTRAL)
+                Spacer(Modifier.weight(1f))
+                MarksyInfoButton(followOpen, { followOpen = !followOpen }, "following")
+            }
+            if (followOpen) MarksyInfoNote(listOf(null to SheetVisuals.followNote(amount ?: 0)))
+        }
+    }
+}
+
+/** Paper days so far: the strategy beside the Nifty on one scale, and the days done of the days a judgement needs. Never win colours. */
+@Composable
+private fun SoFar(s: StrategyDto, open: Boolean, onToggle: () -> Unit) {
+    val r = s.results
+    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+        MarksyInfoCaption(if (r.days == 0) "SO FAR · NO PAPER DAYS" else "SO FAR · ${r.days} PAPER DAY${if (r.days == 1) "" else "S"}", open, onToggle) {
+            VerdictPill(SheetVisuals.strategyPill(s), small = true)
+        }
+        val scale = SheetVisuals.bars(listOf(r.netPct, r.indexPct))
+        val net = r.netPct?.let(::percentOf) ?: "—"
+        val index = r.indexPct?.let(::percentOf) ?: "—"
+        ComparisonBar("Strategy", net, scale.shares[0], MarksyTheme.TextSecondary, scale.diverging, valueColor = resultsColor(r), description = "Strategy $net after costs")
+        ComparisonBar("Nifty 50", index, scale.shares[1], MarksyTheme.TextMuted, scale.diverging, valueColor = resultsColor(r), description = "Nifty 50 over the same days $index")
+        ComparisonBar(
+            "Days needed", "${r.days} / ${r.minDays}", SheetVisuals.progress(r.days, r.minDays), if (r.tooFewDays) MarksyTheme.Warning else MarksyTheme.TextSecondary,
+            diverging = false, description = "${r.days} of the ${r.minDays} paper days it needs"
+        )
+        if (open) MarksyInfoNote(SheetVisuals.strategyNotes(r).map { null to it })
+    }
 }
 
 @Composable

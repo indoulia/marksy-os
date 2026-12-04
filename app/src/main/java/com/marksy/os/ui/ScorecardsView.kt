@@ -275,7 +275,7 @@ private fun TrustRow(
                 }
             }
             // Read only once the sheet opens, never per row.
-            if (why) WhyScoreSheet(b, engine = e.engine == true, rememberSourceAgainstIndex(repository, ScorecardSource.of(e), filter)) { why = false }
+            if (why) WhyScoreSheet(b, engine = e.engine == true, rememberSourceAgainstIndex(repository, ScorecardSource.of(e), filter), e.name) { why = false }
         }
     }
 }
