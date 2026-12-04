@@ -55,8 +55,12 @@ class LocalDataWipeTest {
         db = Room.inMemoryDatabaseBuilder(context, MarksyDatabase::class.java).allowMainThreadQueries().build()
     }
 
+    // WorkManager is process-wide across Robolectric tests; leave none behind for tests that initialize their own.
     @After
-    fun tearDown() = db.close()
+    fun tearDown() {
+        db.close()
+        androidx.work.impl.WorkManagerImpl.setDelegate(null)
+    }
 
     private fun rows(): Map<String, Int> {
         val tables = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('room_master_table','sqlite_sequence','android_metadata')", null)

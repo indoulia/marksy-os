@@ -47,12 +47,14 @@ internal object DataControlCopy {
 
     /** From marksy-api docs/account-deletion.md. */
     val DELETED = listOf(
-        PrivacyItem(Icons.Outlined.AccountCircle, "Account and sign-in", "Your user id, password and every session"),
-        PrivacyItem(Icons.Default.Payments, "Practice account", "Money, holdings, orders and follows"),
-        PrivacyItem(Icons.Default.Bookmarks, "Follows and reads", "Sources and IPOs you follow, alerts you read")
+        PrivacyItem(Icons.Outlined.AccountCircle, "Your account", "Login, profile and every sign-in"),
+        PrivacyItem(Icons.Default.Payments, "Practice account", "Money, holdings, orders and strategy follows"),
+        PrivacyItem(Icons.Default.Bookmarks, "Follows and alerts", "Sources you follow, your alerts and read marks"),
+        PrivacyItem(Icons.Default.Tune, "Your settings", "Preferences, journal and tracked IPOs"),
+        PrivacyItem(Icons.Outlined.SwapHoriz, "Connections", "Upstox link and app keys on the server")
     )
     val UNLINKED = listOf(
-        PrivacyItem(Icons.Outlined.CloudUpload, "Tips your phone sent", "Kept for source scores, no longer linked to you")
+        PrivacyItem(Icons.Outlined.CloudUpload, "Tips and feedback", "Kept for shared scores; your name and comments removed")
     )
     val PHONE = PrivacyItem(Icons.Outlined.Smartphone, "This phone", "Everything Clear All Data removes")
     const val DETAILS = "Deleting can't be undone. Encrypted server backups roll off within about six months."

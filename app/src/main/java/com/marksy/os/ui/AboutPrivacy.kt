@@ -82,7 +82,7 @@ internal object PrivacyCopy {
         PrivacySection(
             "DELETE", TrackTone.NEGATIVE, listOf(
                 PrivacyItem(Icons.Outlined.DeleteOutline, "On this phone", "Clear All Data removes tips, watchlists, Upstox, sign-in and Practice mode."),
-                PrivacyItem(Icons.Outlined.AccountCircle, "Your Marksy account", "Delete my account removes it, its practice money and follows. Tips it sent stay, unlinked.")
+                PrivacyItem(Icons.Outlined.AccountCircle, "Your Marksy account", "Delete my account removes it, practice money, follows and settings. Tips it sent stay, without your name.")
             )
         )
     )
