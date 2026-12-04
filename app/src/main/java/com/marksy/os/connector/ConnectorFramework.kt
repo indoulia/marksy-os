@@ -151,6 +151,8 @@ class IngestionPipeline(
         val captured = if (adapted) input else adapter?.let { a -> runCatching { a.adapt(input) }.getOrNull() } ?: input
         // User rule 2026-10-02: code messages are never stored; the rest of a conversation re-post still is.
         val raw = withoutOneTimeCodes(captured) ?: return Result.Empty
+        // Tips-only: a capture carrying a code is dropped whole, as TipExtractor does, so a stored teaser never gains one.
+        if (tipFilter != null && NotificationClassifier.carriesOneTimeCode(raw.title, raw.body)) return Result.Ignored
         return try {
             val result = NotificationClassifier.classify(raw.sourcePackage, raw.title, raw.body)
             val isTrading = result.category == NotificationClassifier.Category.TRADING
@@ -167,6 +169,7 @@ class IngestionPipeline(
                 }
                 val body = if (raw.replaceOnUpdate) raw.body else NotificationTextExtractor.merge(existing.body, raw.body)
                 val title = raw.title.ifBlank { existing.title }
+                if (tipFilter != null && NotificationClassifier.carriesOneTimeCode(title, body)) return Result.Ignored
                 if (tipFilter != null && !tipFilter(existing) &&
                     !tipFilter(existing.copy(title = title, body = body, category = NotificationClassifier.classify(raw.sourcePackage, title, body).category.name))
                 ) return Result.Ignored

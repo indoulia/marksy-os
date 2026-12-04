@@ -1,6 +1,9 @@
 package com.marksy.os.connector
 
 import androidx.room.Room
+import com.marksy.os.capture.CaptureSourceRegistry
+import com.marksy.os.capture.NotificationCapturePlan
+import com.marksy.os.capture.NotificationCapturePlanner
 import com.marksy.os.data.Metric
 import com.marksy.os.data.MetricsRecorder
 import com.marksy.os.data.RuleRunner
@@ -357,6 +360,25 @@ class IngestionPipelineTest {
         assertTrue(group is IngestionPipeline.Result.Stored)
         assertEquals(2, trading)
         assertEquals(2, dao.findInRange(0, Long.MAX_VALUE, 10).size)
+    }
+
+    // No-OTP rule: a stored teaser ("tap to view") never gains a code, whether it arrives new or as a re-post of the teaser.
+    @Test
+    fun tipsOnlyTeaserNeverStoresACode() = runBlocking {
+        val dao = db.notificationEventDao()
+        val planner = NotificationCapturePlanner(CaptureSourceRegistry(capturePackages = { setOf("com.research.app") }, displayName = { "App" }))
+        val tipsOnly = IngestionPipeline(
+            dao, db.connectorDao(), metrics, { rules }, null, null, clock = { t0 + 500 },
+            tipFilter = { CaptureGate.looksLikeTip(it.sourcePackage, it.category, it.title, it.body) || planner.plan(it) is NotificationCapturePlan.NeedsSourceView }
+        )
+        val teaser = "New recommendation is live. Tap to view"
+        val stored = (tipsOnly.ingest(raw("com.research.app", "r1", "ABC Research", teaser)) as IngestionPipeline.Result.Stored).eventId
+        assertEquals(IngestionPipeline.Result.Ignored, tipsOnly.ingest(raw("com.research.app", "r2", "ABC Research", "$teaser. Use code 4821")))
+        assertEquals(IngestionPipeline.Result.Ignored, tipsOnly.ingest(raw("com.research.app", "r1", "ABC Research", "$teaser\nUse code 4821 to unlock")))
+        tipsOnly.ingest(raw("com.research.app", "r3", "ABC Research", "$teaser\nYour OTP is 482913. Do not share it"))
+        val bodies = dao.findInRange(0, Long.MAX_VALUE, 10).map { it.body }
+        assertEquals(teaser, dao.getById(stored)!!.body)
+        assertTrue(bodies.toString(), bodies.none { "4821" in it })
     }
 
     // A row stored before the switch is left as it is: non-tip follow-ups are not folded into it.
