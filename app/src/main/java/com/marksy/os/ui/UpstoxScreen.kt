@@ -59,7 +59,7 @@ private sealed interface Notice {
     data class Done(val message: String, val ok: Boolean) : Notice
 }
 
-/** Settings › Upstox: the live account (read-only) and the sandbox token, typed or filled from a QR code. */
+/** Settings › Upstox: prices and Practice (Analytics Token) and the real account (read-only), typed or filled from a QR code. */
 @Composable
 fun UpstoxScreen(store: UpstoxTokenStore, padding: PaddingValues, onChanged: () -> Unit) {
     val context = LocalContext.current
@@ -109,7 +109,8 @@ fun UpstoxScreen(store: UpstoxTokenStore, padding: PaddingValues, onChanged: () 
             LiveAccountCard(draft, saved, signedIn, edit,
                 onSignIn = { if (!busy) signIn.launch(Intent(context, UpstoxSignInActivity::class.java)) },
                 onRemoveAnalytics = { if (!busy) { store.clear(); onChanged(); reset() } })
-            SandboxCard(draft, saved, edit, onRemove = { if (!busy) { repo.store.clearSandboxToken(); reset() } })
+            // Nothing uses the sandbox token (Practice runs on Marksy's server): shown only so a saved one can be removed.
+            if (saved.sandboxExpiresAt != null) SandboxCard(draft, saved, edit, onRemove = { if (!busy) { repo.store.clearSandboxToken(); reset() } })
             if (draft.dirty && problem != null) Text(problem, color = MarksyTheme.Negative, style = MarksyType.Small)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 if (draft.dirty) MarksyButton("Discard", { draft = draft.discard(); notice = null }, style = MarksyButtonStyle.Text, color = MarksyTheme.TextSecondary, enabled = !busy)
@@ -204,16 +205,10 @@ private fun LiveAccountCard(
     onSignIn: () -> Unit, onRemoveAnalytics: () -> Unit
 ) {
     MarksyCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("LIVE ACCOUNT · READ-ONLY", color = MarksyTheme.TextMuted, style = MarksyType.Label, modifier = Modifier.weight(1f))
-            when {
-                signedIn -> Text("Signed in until 3:30 am", color = MarksyTheme.PrimaryEmerald, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold)
-                saved.hasSecret -> Pill("Sign in") { onSignIn() }
-            }
-        }
-        Text("Quotes, holdings, positions, funds and today's orders. This side never places orders.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+        Text("1 · PRICES AND PRACTICE · ANALYTICS TOKEN", color = MarksyTheme.TextMuted, style = MarksyType.Label)
+        Text("Live prices and Practice. One token, valid about a year. Read-only: it can never place an order. This is all most people need.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         var guide by remember { mutableStateOf(false) }
-        MarksyButton("How to get your tokens", { guide = true }, style = MarksyButtonStyle.Text)
+        MarksyButton("How to get it", { guide = true }, style = MarksyButtonStyle.Text)
         if (guide) TokenGuideDialog { guide = false }
         SecretField(draft, UpstoxField.ANALYTICS_TOKEN, if (saved.hasAnalytics) "Saved · paste or import to replace" else "Paste or import your Analytics Token", onEdit)
         if (saved.hasAnalytics) {
@@ -228,6 +223,16 @@ private fun LiveAccountCard(
                 if (expired) MarksyTheme.Negative else MarksyTheme.TextMuted, onRemoveAnalytics
             )
         }
+    }
+    MarksyCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("2 · YOUR REAL ACCOUNT · OPTIONAL", color = MarksyTheme.TextMuted, style = MarksyType.Label, modifier = Modifier.weight(1f))
+            when {
+                signedIn -> Text("Signed in until 3:30 am", color = MarksyTheme.PrimaryEmerald, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold)
+                saved.hasSecret -> Pill("Sign in") { onSignIn() }
+            }
+        }
+        Text("Shows your holdings, positions, funds and today's orders. Save your Upstox app's key and secret once, then sign in each trading day. Read-only: Marksy never places orders.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         SecretField(draft, UpstoxField.API_KEY, "Paste or import your API key", onEdit)
         SecretField(draft, UpstoxField.API_SECRET, if (saved.hasSecret) "Saved · leave blank to keep it" else "Paste or import your API secret", onEdit)
         SecretField(draft, UpstoxField.REDIRECT, UpstoxOAuth.DEFAULT_REDIRECT, onEdit, secret = false)
@@ -239,8 +244,8 @@ private fun LiveAccountCard(
 private fun SandboxCard(draft: UpstoxDraft, saved: UpstoxSaved, onEdit: (UpstoxField, String) -> Unit, onRemove: () -> Unit) {
     val status = UpstoxSandboxStatus.of(saved.sandboxExpiresAt, System.currentTimeMillis())
     MarksyCard(Modifier.fillMaxWidth()) {
-        Text("SANDBOX · PRACTICE ORDERS", color = MarksyTheme.TextMuted, style = MarksyType.Label)
-        Text("Used only with Upstox's sandbox. Practice orders are simulated: they never reach your account, holdings or positions.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+        Text("SANDBOX TOKEN · NOT USED", color = MarksyTheme.TextMuted, style = MarksyType.Label)
+        Text("Marksy no longer uses this. Practice runs on Marksy with real prices, so you can remove it.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         SecretField(
             draft, UpstoxField.SANDBOX_TOKEN,
             if (status.state == UpstoxSandboxStatus.State.NONE) "Paste or import a sandbox token" else "Saved · paste or import to replace", onEdit
@@ -309,10 +314,10 @@ private fun days(n: Int) = if (n == 1) "1 day" else "$n days"
 private fun sandboxLine(s: UpstoxSandboxStatus): Pair<String, Color> {
     val day = s.expiresAt?.let(::fullDay).orEmpty()
     return when (s.state) {
-        UpstoxSandboxStatus.State.NONE -> "No sandbox token. Practice orders are off." to MarksyTheme.TextMuted
+        UpstoxSandboxStatus.State.NONE -> "No sandbox token." to MarksyTheme.TextMuted
         UpstoxSandboxStatus.State.VALID -> "Expires $day · ${days(s.daysLeft)} left." to MarksyTheme.PrimaryEmerald
-        UpstoxSandboxStatus.State.EXPIRING -> "Expires $day · ${days(s.daysLeft)} left. Make a new sandbox token and import it." to MarksyTheme.Warning
-        UpstoxSandboxStatus.State.EXPIRED -> "Expired $day. Practice orders are off; live orders stay off too." to MarksyTheme.Negative
+        UpstoxSandboxStatus.State.EXPIRING -> "Expires $day · ${days(s.daysLeft)} left." to MarksyTheme.Warning
+        UpstoxSandboxStatus.State.EXPIRED -> "Expired $day." to MarksyTheme.Negative
     }
 }
 
@@ -357,7 +362,7 @@ internal object UpstoxTokenGuide {
             listOf(
                 "On the same Upstox page open your app, or create one if you have none. Set its Redirect URL to exactly ${UpstoxOAuth.DEFAULT_REDIRECT}",
                 "Copy its API key and API secret into the fields here and tap Save & test. You do this once.",
-                "Tap Sign in at the top of this card and log in to Upstox."
+                "Tap Sign in at the top of card 2 and log in to Upstox."
             ),
             "Upstox ends this sign-in at 3:30 am every day, so sign in again each trading day. Keep one live app only: Upstox keeps just the newest."
         )
@@ -388,7 +393,6 @@ private fun TokenGuideDialog(onDismiss: () -> Unit) {
 private val QR_STEPS = listOf(
     "Upstox Developer Apps › your one live app. Redirect URL ${UpstoxOAuth.DEFAULT_REDIRECT}. Copy the API key and secret. Don't create a second live app: Upstox keeps only the newest.",
     "Analytics Token › Generate. Read-only, valid for a year.",
-    "Sandbox token: only after Upstox confirms a sandbox app can't remove your live app (see docs/UPSTOX-SETUP.md). Valid for 30 days.",
     "On your computer, offline: python tools/make_upstox_qr.py. It asks for each secret without showing it and saves upstox-qr.png in your home folder.",
     "Here: Import from QR, check the fields, Save & test. Then delete the PNG."
 )
@@ -400,8 +404,7 @@ private val QR_FORMAT = """
   "api_key": "…",
   "api_secret": "…",
   "redirect_uri": "${UpstoxOAuth.DEFAULT_REDIRECT}",
-  "analytics_token": "…",
-  "sandbox_token": "…"
+  "analytics_token": "…"
 }
 """.trimIndent()
 
