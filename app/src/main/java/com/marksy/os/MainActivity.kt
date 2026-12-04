@@ -499,7 +499,7 @@ class MainActivity : ComponentActivity() {
             stockQuery = marketSymbol.takeIf { marketTabName == MarketTab.STOCKS.name }.orEmpty()
         }
         LaunchedEffect(searchPage) { resetSearch() }
-        // origin: a tab index, "ask" or "briefing".
+        // origin: a tab index, "ask", "briefing" or "practice".
         fun openStockFrom(symbol: String, origin: String) {
             stockReturn = origin; stockReturnMarketTab = marketTabName; stockTrail = emptyList()
             showAsk = false; showBriefing = false; showTimeline = false; showCalendar = false; showInsights = false; showDigest = false; testThis = null
@@ -543,7 +543,7 @@ class MainActivity : ComponentActivity() {
                 origin != null -> {
                     stockReturn = null; marketSymbol = null; stockQuery = ""
                     marketTabName = stockReturnMarketTab ?: MarketTab.OVERVIEW.name
-                    when (origin) { "ask" -> showAsk = true; "briefing" -> showBriefing = true; else -> selectedTab = origin.toInt() }
+                    when (origin) { "ask" -> showAsk = true; "briefing" -> showBriefing = true; "practice" -> showPractice = true; else -> selectedTab = origin.toInt() }
                 }
                 else -> { marketSymbol = null; stockQuery = ""; marketTabName = MarketTab.OVERVIEW.name }
             }
@@ -763,7 +763,14 @@ class MainActivity : ComponentActivity() {
                 )
                 showUpstox -> UpstoxScreen(upstoxStore, padding) { upstoxVersion++ }
                 strategyId != null -> com.marksy.os.ui.StrategyDetailScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, strategyId ?: 0, padding)
-                showPractice -> com.marksy.os.ui.PracticePortfolioScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, padding)
+                showPractice -> com.marksy.os.ui.PracticePortfolioScreen(
+                    remember { MarksyContainer.marketIntelligence(applicationContext) }, padding,
+                    onOpenTips = { showPractice = false; tradingFilter = com.marksy.os.ui.TradingTipsFilter; openScope = com.marksy.os.ui.OpenScope.ALL; selectedTab = 3 },
+                    onOpenStrategies = { showPractice = false; showStrategies = true },
+                    // Test this needs a stock; the watchlist leads to one.
+                    onTestRule = { showPractice = false; marketTabName = MarketTab.WATCHLIST.name; selectedTab = 2 },
+                    onOpenStock = { showPractice = false; openStockFrom(it, "practice") }
+                )
                 showStrategies -> com.marksy.os.ui.StrategiesScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, padding)
                 testThis != null -> com.marksy.os.ui.TestThisScreen(
                     remember { MarksyContainer.marketIntelligence(applicationContext) }, testThis.orEmpty(), testThisName, testThisTip, testThisFromTip, padding

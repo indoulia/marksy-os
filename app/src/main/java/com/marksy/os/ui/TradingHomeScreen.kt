@@ -62,7 +62,6 @@ internal fun TradingHomeScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OpenTips(repository: MarketIntelligenceRepository) {
     // The Trading page's own loader, so this count is its Open count.
@@ -77,20 +76,41 @@ private fun OpenTips(repository: MarketIntelligenceRepository) {
         TradingLists.build(feed.myOpen.items, emptyList(), feed.marksyActive.items, emptyList(), feed.engine, quotes, today, feed.followingOpen.items, emptyList(), emptySet()).open
     }
     val lists = feed.openLists(OpenScope.ALL)
-    when {
-        lists.any { it.failed } -> Text("Tips could not be loaded. Open Trading to retry.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
-        !feed.ready(lists) -> MarksyInlineLoader("Loading tips…")
-        open.isEmpty() -> Text("No open tips right now.", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
-        else -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                Text(open.size.toString(), color = MarksyTheme.TextPrimary, style = MarksyType.Display, maxLines = 1, modifier = Modifier.alignByBaseline())
-                Text(TradingLists.openSummary(open).line, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline())
-            }
-            val at = TradingHome.positions(open)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                Text(TradingHome.nearTarget(at), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1)
-                Text(TradingHome.nearStop(at), color = if (at.any { it.second <= 0.15f }) MarksyTheme.Negative else MarksyTheme.TextSecondary, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
+    OpenTipsLines(
+        when {
+            lists.any { it.failed } -> OpenTipsState.FAILED
+            !feed.ready(lists) -> OpenTipsState.LOADING
+            else -> OpenTipsState.READY
+        },
+        open
+    )
+}
+
+internal enum class OpenTipsState { LOADING, FAILED, READY }
+
+/** Every state fills the same two lines (count, then near target and stop), so the cards and pills below never move when tips arrive. */
+@Composable
+internal fun OpenTipsLines(state: OpenTipsState, open: List<TipCardModel>) {
+    val ready = state == OpenTipsState.READY
+    Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+        Text(
+            if (ready) open.size.toString() else "—", color = if (ready) MarksyTheme.TextPrimary else MarksyTheme.TextMuted, style = MarksyType.Display, maxLines = 1,
+            modifier = Modifier.alignByBaseline()
+        )
+        val line = when {
+            state == OpenTipsState.LOADING -> null
+            state == OpenTipsState.FAILED -> "Tips could not be loaded. Open Trading to retry."
+            open.isEmpty() -> "No open tips right now."
+            else -> TradingLists.openSummary(open).line
         }
+        if (line == null) MarksyInlineLoader("Loading tips…", Modifier.align(Alignment.CenterVertically))
+        else Text(line, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline())
+    }
+    val at = TradingHome.positions(open)
+    Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+        if (ready && open.isNotEmpty()) {
+            Text(TradingHome.nearTarget(at), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(TradingHome.nearStop(at), color = if (at.any { it.second <= 0.15f }) MarksyTheme.Negative else MarksyTheme.TextSecondary, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        } else Text(if (ready) "Tips you take or follow show here." else "", color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1)
     }
 }

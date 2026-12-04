@@ -222,6 +222,8 @@ object MarksySize {
     val PriceTrack = 16.dp
     val PriceTrackLarge = 22.dp
     val Sparkline = 52.dp
+    /** A followed strategy's day bars, up and down from a middle line. */
+    val DayBars = 32.dp
     val ChartMini = 70.dp
     val BarChart = 90.dp
     val Donut = 96.dp
