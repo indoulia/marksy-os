@@ -23,8 +23,16 @@ data class WatchlistItemEntity(
     val watchlistId: Long,
     val symbol: String,
     val name: String? = null,
-    val addedAt: Long
+    val addedAt: Long,
+    val addPrice: Double? = null,
+    val addPriceBasis: String? = null
 )
+
+/** Where [WatchlistItemEntity.addPrice] came from: the feed's price at the tap, or that day's close filled in later. */
+object AddPriceBasis {
+    const val LIVE = "LIVE"
+    const val CLOSE_ON_ADD_DAY = "CLOSE_ON_ADD_DAY"
+}
 
 enum class WatchAdd { ADDED, ALREADY_THERE, FULL }
 
@@ -69,13 +77,17 @@ interface WatchlistDao {
         return WatchAdd.ADDED
     }
 
-    @Query("SELECT name FROM watchlist_items WHERE watchlistId = :listId AND symbol = :symbol")
-    suspend fun nameOf(listId: Long, symbol: String): String?
+    @Query("SELECT * FROM watchlist_items WHERE watchlistId = :listId AND symbol = :symbol")
+    suspend fun item(listId: Long, symbol: String): WatchlistItemEntity?
 
-    /** Moves only if the target has room; a stock already in the target just leaves the source. */
+    @Query("UPDATE watchlist_items SET addPrice = :price, addPriceBasis = :basis WHERE watchlistId = :listId AND symbol = :symbol AND addPrice IS NULL")
+    suspend fun fillAddPrice(listId: Long, symbol: String, price: Double, basis: String): Int
+
+    /** Moves only if the target has room, keeping the first add date and price; a stock already in the target just leaves the source. */
     @Transaction
-    suspend fun moveCapped(fromListId: Long, symbol: String, toListId: Long, addedAt: Long, max: Int): WatchAdd {
-        val result = addCapped(WatchlistItemEntity(toListId, symbol, nameOf(fromListId, symbol), addedAt), max)
+    suspend fun moveCapped(fromListId: Long, symbol: String, toListId: Long, now: Long, max: Int): WatchAdd {
+        val moved = item(fromListId, symbol)?.copy(watchlistId = toListId) ?: WatchlistItemEntity(toListId, symbol, addedAt = now)
+        val result = addCapped(moved, max)
         if (result != WatchAdd.FULL) removeItem(fromListId, symbol)
         return result
     }

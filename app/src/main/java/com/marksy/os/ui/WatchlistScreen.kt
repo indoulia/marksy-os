@@ -51,26 +51,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.marksy.os.EmptyState
 import com.marksy.os.data.MarksyContainer
+import com.marksy.os.data.local.AddPriceBasis
 import com.marksy.os.data.local.WatchAdd
 import com.marksy.os.data.local.WatchlistEntity
 import com.marksy.os.data.local.WatchlistItemEntity
+import com.marksy.os.market.DailyClose
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.upstox.UpstoxApiClient
+import com.marksy.os.upstox.UpstoxFeed
 import com.marksy.os.upstox.UpstoxFundamentals
 import com.marksy.os.upstox.UpstoxInstruments
 import com.marksy.os.upstox.UpstoxTokenStore
+import com.marksy.os.watchlist.WatchlistCloses
 import com.marksy.os.watchlist.WatchlistNames
 import com.marksy.os.watchlist.WatchlistPicker
 import com.marksy.os.watchlist.WatchlistRepository
+import com.marksy.os.watchlist.WatchlistSince
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** Lists by stock count, fullest first; ties keep creation order. */
 fun rankedWatchlists(lists: List<WatchlistEntity>, items: List<WatchlistItemEntity>): List<WatchlistEntity> {
@@ -127,7 +140,7 @@ fun WatchlistAddHost(
             onDismiss = { adding = null },
             onAdd = { listId, newName, name ->
                 val id = listId ?: newName?.let { repository.createList(it) } ?: return@AddToWatchlistDialog "A list with that name already exists"
-                when (repository.add(id, symbol, name)) {
+                when (repository.add(id, symbol, name, feedPrice(symbol))) {
                     WatchAdd.ADDED -> { adding = null; onAdded(id, "Added $symbol to ${lists.firstOrNull { it.id == id }?.name ?: newName?.trim()}"); null }
                     WatchAdd.ALREADY_THERE -> "$symbol is already in that list"
                     WatchAdd.FULL -> "That list already has ${WatchlistRepository.MAX_STOCKS} stocks"
@@ -181,6 +194,8 @@ fun WatchlistScreen(
                 EmptyState("No watchlists yet", "Tap the bottom-left button to create one, e.g. Defence or SmallCap, then tap search above to add stocks.")
             }
             else -> WatchlistRows(
+                repository = repository,
+                listId = list.id,
                 rows = items.filter { it.watchlistId == list.id },
                 emptyName = list.name,
                 padding = inner,
@@ -279,7 +294,7 @@ private fun QuickAddStockDialog(repository: WatchlistRepository, list: Watchlist
                             scope.launch {
                                 // Company name for the row's subtitle; skipped if the lookup is slow.
                                 val name = withTimeoutOrNull(3_000) { loadTraits(context, symbol).name }
-                                note = when (repository.add(list.id, symbol, name)) {
+                                note = when (repository.add(list.id, symbol, name, feedPrice(symbol))) {
                                     WatchAdd.ADDED -> "Added $symbol"
                                     WatchAdd.ALREADY_THERE -> "$symbol is already in ${list.name}"
                                     WatchAdd.FULL -> "${list.name} already has ${WatchlistRepository.MAX_STOCKS} stocks"
@@ -346,10 +361,12 @@ fun ManageWatchlistsDialog(repository: WatchlistRepository, lists: List<Watchlis
 
 @Composable
 private fun WatchlistRows(
+    repository: WatchlistRepository, listId: Long,
     rows: List<WatchlistItemEntity>, emptyName: String, padding: PaddingValues, onOpen: (String) -> Unit, onRemove: (String) -> Unit, onMove: (String) -> Unit,
     onAdd: () -> Unit, onTrade: (TradeIntent) -> Unit
 ) {
     val quotes = rememberUpstoxQuotes(remember(rows) { rows.map { it.symbol } })
+    val history = rememberWatchlistHistory(listId, rows, repository)
     val context = LocalContext.current.applicationContext
     // The customer's open tips and Marksy's live calls, for each row's signal; null (company names instead) until both answer.
     val tips by produceState<Pair<List<com.marksy.os.market.MyTipDto>, List<com.marksy.os.market.ActivePredictionDto>>?>(null) {
@@ -371,7 +388,7 @@ private fun WatchlistRows(
                 )
             ) {
                 val signal = tips?.let { (mine, marksy) -> WatchSignals.of(row.symbol, mine, marksy, quotes[row.symbol]?.lastPrice, today) }
-                WatchRow(row, quotes[row.symbol], signal, onTrade) { onOpen(row.symbol) }
+                WatchRow(row, quotes[row.symbol], signal, history[row.symbol], onTrade) { onOpen(row.symbol) }
             }
         }
         // Right under the last stock, where the eye already is; hidden once the list is full.
@@ -390,8 +407,91 @@ private fun AddStocksButton(count: Int, onClick: () -> Unit) {
     }
 }
 
+/** The feed's last price for [symbol] at this moment, when it streams it. */
+private fun feedPrice(symbol: String): Double? = UpstoxInstruments.keyFor(symbol)?.let { UpstoxFeed.quotes.value[it]?.lastPrice }
+
+/** Each row's completed daily closes, once per list open; a row without an add price gets its add-day close written back. */
 @Composable
-private fun WatchRow(row: WatchlistItemEntity, quote: com.marksy.os.upstox.UpstoxLtp?, signal: WatchSignal?, onTrade: (TradeIntent) -> Unit, onClick: () -> Unit) {
+private fun rememberWatchlistHistory(listId: Long, rows: List<WatchlistItemEntity>, repository: WatchlistRepository): Map<String, List<DailyClose>> {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val loader = remember(listId) { lazy { deviceCloses(context) } }
+    val started = remember(listId) { HashSet<String>() }
+    val gate = remember(listId) { Semaphore(4) }
+    var history by remember(listId) { mutableStateOf<Map<String, List<DailyClose>>>(emptyMap()) }
+    LaunchedEffect(loader, rows) {
+        val now = ZonedDateTime.now(IST)
+        val today = now.toLocalDate()
+        rows.filter { started.add(it.symbol) }.forEach { row ->
+            // Not the effect's own scope: a fill or an add re-runs the effect, and must not cancel rows in flight.
+            scope.launch {
+                val addDay = Instant.ofEpochMilli(row.addedAt).atZone(IST).toLocalDate()
+                val since = if (row.addPrice == null) addDay else today
+                val closes = gate.withPermit { loader.value.closes(row.symbol, since, today) } ?: return@launch
+                val done = WatchlistSince.completed(closes, now)
+                history = history + (row.symbol to done)
+                if (row.addPrice == null) WatchlistSince.addDayClose(done, addDay)?.let { repository.fillAddPrice(row.watchlistId, row.symbol, it) }
+            }
+        }
+    }
+    return history
+}
+
+private fun deviceCloses(context: Context): WatchlistCloses {
+    val marksy = com.marksy.os.gateway.MarksyGatewayProvider.marketIntelligenceClient()
+    val store = UpstoxTokenStore(context)
+    return WatchlistCloses(
+        server = if (marksy == null) null else { symbol, range -> marksy.dailyCloses(symbol, range) },
+        upstox = if (!store.hasToken()) null else { symbol, from, to ->
+            UpstoxInstruments.load(context)
+            val key = UpstoxInstruments.keyFor(symbol) ?: throw java.io.IOException("No Upstox instrument for $symbol")
+            UpstoxApiClient { store.getToken() }.dailyCandles(key, from, to).map { DailyClose(Instant.ofEpochMilli(it.time).atZone(IST).toLocalDate(), it.close) }
+        }
+    )
+}
+
+private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+
+private fun addedLabel(row: WatchlistItemEntity): String {
+    val day = com.marksy.os.MarksyFormat.day(Instant.ofEpochMilli(row.addedAt).atZone(IST).toLocalDate())
+    val price = row.addPrice?.let { com.marksy.os.MarksyFormat.rupees(it) } ?: return "Added $day"
+    return if (row.addPriceBasis == AddPriceBasis.CLOSE_ON_ADD_DAY) "Added $day · close $price" else "Added $day at $price"
+}
+
+@Composable
+private fun SinceAddedLine(row: WatchlistItemEntity, current: Double?) {
+    val since = WatchlistSince.percent(current, row.addPrice)
+    Row(Modifier.fillMaxWidth().padding(top = MarksySpace.Inner), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+        Text(addedLabel(row), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        since?.let { pct ->
+            if (WatchlistSince.checkSplits(pct)) Text("check splits", color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1)
+            Text(
+                "${com.marksy.os.MarksyFormat.percent(pct, 1)} since added", color = if (pct < 0) MarksyTheme.Negative else MarksyTheme.Positive,
+                style = MarksyType.Meta, fontWeight = FontWeight.Bold, maxLines = 1
+            )
+        }
+    }
+}
+
+/** Six daily changes as up/down badges; nothing until the closes arrive. */
+@Composable
+private fun SixDayStrip(changes: List<Double>) {
+    if (changes.isEmpty()) return
+    val spoken = "Last ${changes.size} days: " + changes.joinToString { com.marksy.os.MarksyFormat.percent(it) }
+    Row(
+        Modifier.fillMaxWidth().padding(top = MarksySpace.Inner).clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)
+    ) {
+        changes.forEach { c ->
+            val tone = if (c > 0) MarksySource.TRADING else if (c < 0) MarksySource.URGENT else MarksySource.OTHER
+            MarksyBadge(com.marksy.os.MarksyFormat.percent(c).removeSuffix("%"), tone.accent, tone.background)
+        }
+        Text("last ${changes.size} days", color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun WatchRow(row: WatchlistItemEntity, quote: com.marksy.os.upstox.UpstoxLtp?, signal: WatchSignal?, closes: List<DailyClose>?, onTrade: (TradeIntent) -> Unit, onClick: () -> Unit) {
     MarksyRowCard(onClick = onClick) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -408,6 +508,8 @@ private fun WatchRow(row: WatchlistItemEntity, quote: com.marksy.os.upstox.Upsto
             }
             signal?.trade?.let { t -> MarksyButton(if (t.side == TradeSide.SELL) "Sell" else "Buy", { onTrade(t) }, Modifier.padding(start = MarksySpace.Gap)) }
         }
+        SinceAddedLine(row, quote?.lastPrice ?: closes?.lastOrNull()?.close)
+        closes?.let { SixDayStrip(remember(it) { WatchlistSince.strip(it) }) }
     }
 }
 

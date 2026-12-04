@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [NotificationEventEntity::class, LearningSignalEntity::class, LearningOverrideEntity::class, EventActionEntity::class, ContextEntity::class, ContextLink::class, ContextRelation::class, RuleExecutionEntity::class, AiInvocationEntity::class, MemoryEntryEntity::class, ConnectorEventEntity::class, MetricCounterEntity::class, PlanItemEntity::class, WatchlistEntity::class, WatchlistItemEntity::class, CaptureEvidenceEntity::class, TipCandidateEntity::class, CaptureWorkflowEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class MarksyDatabase : RoomDatabase() {
@@ -92,13 +92,13 @@ abstract class MarksyDatabase : RoomDatabase() {
             database.execSQL("CREATE TABLE IF NOT EXISTS `learning_overrides` (`subjectType` TEXT NOT NULL, `subjectKey` TEXT NOT NULL, `preference` TEXT NOT NULL, `label` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`subjectType`, `subjectKey`))")
         }
 
-        /** Adds a notification_events column only if absent; returns true when it was added. */
-        private fun addColumn(database: SupportSQLiteDatabase, name: String, definition: String): Boolean {
-            database.query("PRAGMA table_info(notification_events)").use { c ->
+        /** Adds a column only if absent; returns true when it was added. */
+        private fun addColumn(database: SupportSQLiteDatabase, name: String, definition: String, table: String = "notification_events"): Boolean {
+            database.query("PRAGMA table_info($table)").use { c ->
                 val nameIndex = c.getColumnIndex("name")
                 while (c.moveToNext()) if (c.getString(nameIndex) == name) return false
             }
-            database.execSQL("ALTER TABLE notification_events ADD COLUMN $name $definition")
+            database.execSQL("ALTER TABLE $table ADD COLUMN $name $definition")
             return true
         }
 
@@ -193,6 +193,14 @@ abstract class MarksyDatabase : RoomDatabase() {
             }
         }
 
+        // Watchlist "since added": rows from before this have no add price until the add-day close is filled in.
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                addColumn(database, "addPrice", "REAL", "watchlist_items")
+                addColumn(database, "addPriceBasis", "TEXT", "watchlist_items")
+            }
+        }
+
         @Volatile private var INSTANCE: MarksyDatabase? = null
 
         fun getInstance(context: Context): MarksyDatabase =
@@ -202,7 +210,7 @@ abstract class MarksyDatabase : RoomDatabase() {
                     MarksyDatabase::class.java,
                     "marksy_os.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .build()
                     .also { INSTANCE = it }
             }
