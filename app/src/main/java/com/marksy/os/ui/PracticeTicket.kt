@@ -21,6 +21,7 @@ import com.marksy.os.market.PracticeCopy
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.market.PracticeOrderRequest
 import com.marksy.os.practice.PracticeCost
+import com.marksy.os.practice.PracticeOrderCopy
 import com.marksy.os.practice.PracticeQuotes
 import com.marksy.os.practice.PracticeSession
 import com.marksy.os.practice.PracticeTicketCopy
@@ -167,8 +168,7 @@ private fun PlacedOrder(order: PracticeOrderDto, account: PracticeAccountDto?, o
     } else {
         Text(if (order.pending) "Practice order placed, waiting for its price" else "Practice order ${order.status.lowercase()}", color = MarksyTheme.Warning, style = MarksyType.Subhead)
     }
-    // The server's own words for how this order fills (or why not at once).
-    if (order.fillRule.isNotBlank()) Text(order.fillRule, color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+    Text(PracticeOrderCopy.line(order, Instant.now()), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
     account?.let { Text("Practice money available ${MarksyFormat.rupees(it.availableCash.toDouble())}. Nothing reached your broker.", color = MarksyTheme.TextMuted, style = MarksyType.Meta) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
         MarksyButton("Place another", onAnother, Modifier.weight(1f), style = MarksyButtonStyle.Outlined)

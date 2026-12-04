@@ -78,15 +78,22 @@ internal object TrustModel {
         val sum = if (t.trustScore == null || low == null || quality == null) {
             "No score yet. A score needs ${t.minimumCompleted} closed tips and this source has ${t.completed}."
         } else listOfNotNull(
-            "${c.successful} of ${c.completed} closed tips hit their target: ${whole(c.successful.toDouble() / c.completed.coerceAtLeast(1))}%." +
+            "${c.successful} of ${c.completed} closed tips ${if (c.exited > 0) "were hits" else "hit their target"}: ${whole(c.successful.toDouble() / c.completed.coerceAtLeast(1))}%." +
                 (range?.let { (l, h) -> " From that many tips the true rate is likely $l–$h%, and the score uses the low end, $l%." } ?: ""),
             "Gains are ${whole(quality)}% of all gains and losses added up, which gives a return factor of ${MarksyFormat.number(returnFactor(quality), 2)} (0.5 + half of ${MarksyFormat.number(quality, 2)}).",
             "${whole(low)}% × ${MarksyFormat.number(returnFactor(quality), 2)} = ${t.trustScore} out of 100."
         ).joinToString("\n")
         fun parts(vararg p: Pair<Int, String>) = p.filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
-        val closed = parts(c.successful to "hit target", c.failed to "hit stop", c.expired to "ran out of time", c.exited to "exited early")
+        // The server's exited counts closed tips of any outcome (a gain is a hit), so it is a share, never a fourth kind.
+        val closed = if (c.exited > 0) parts(c.successful to if (c.successful == 1) "hit" else "hits", c.failed to if (c.failed == 1) "miss" else "misses", c.expired to "ran out of time")
+            else parts(c.successful to "hit target", c.failed to "hit stop", c.expired to "ran out of time")
+        val early = when {
+            c.exited <= 0 -> ""
+            c.exited == c.completed && c.completed > 1 -> " All ${c.exited} were closed early by the source: a gain counts as a hit, a loss as a miss."
+            else -> " ${c.exited} of them ${if (c.exited == 1) "was" else "were"} closed early by the source: a gain counts as a hit, a loss as a miss."
+        }
         val left = parts(c.invalidated to "voided", c.unscorable to "could not be scored", c.dataUnresolved to "missing price data", c.open to "still open")
-        val rests = "${c.completed} closed tips" + (if (closed.isEmpty()) "." else ": $closed.") + if (left.isEmpty()) "" else " Left out: $left."
+        val rests = "${c.completed} closed tips" + (if (closed.isEmpty()) "." else ": $closed.") + early + if (left.isEmpty()) "" else " Left out: $left."
         val blind = "Returns ignore trading costs and how the whole market moved. A hit means the source's own target was reached, so small targets are easier to hit. It is a record of the past, not a forecast."
         return listOf("WHAT IT MEASURES" to measures, "THE SUM" to sum, "WHAT IT RESTS ON" to rests, "WHAT IT DOES NOT TELL YOU" to blind)
     }

@@ -1,7 +1,9 @@
 package com.marksy.os.practice
 
+import com.marksy.os.MarksyFormat
 import com.marksy.os.market.PracticeAccountDto
 import com.marksy.os.market.PracticeHoldingDto
+import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.market.PracticeQuote
 import com.marksy.os.ui.CallPrice
 import com.marksy.os.ui.TradeSide
@@ -13,6 +15,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 
 /** NSE hours as the practice server reads them (marksy-api docs/practice-mode.md, "Fill rule" and "Instant fills"). */
@@ -40,6 +43,9 @@ object PracticeSession {
     }
 
     fun sessionStart(day: LocalDate): Instant = day.atTime(OPEN).atZone(IST).toInstant()
+
+    /** A fill due at 15:30 takes that session's close; any other due moment is the next open. */
+    fun atClose(due: Instant): Boolean = due.atZone(IST).toLocalTime() == CLOSE
 }
 
 object PracticeQuotes {
@@ -82,6 +88,55 @@ object PracticeTicketCopy {
         !PracticeSession.open(now, holidays) -> null
         else -> "No live Upstox price for this stock right now, so it can't fill at once."
     }
+}
+
+/** One plain line per order state; the server's fillRule stays the full rule of record (docs/practice-mode.md). */
+object PracticeOrderCopy {
+    const val MARKET_CLOSED = "Market is closed. This fills at the next market open."
+    const val TODAYS_CLOSE = "This fills at today's closing price."
+    const val WAITING = "Waiting for the official price, usually by the next morning."
+
+    fun line(o: PracticeOrderDto, now: Instant): String = when (o.status) {
+        PracticeOrderDto.PENDING -> {
+            val due = o.fillDueAt?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+            when {
+                due == null || !due.isAfter(now) -> WAITING
+                PracticeSession.atClose(due) -> TODAYS_CLOSE
+                else -> MARKET_CLOSED
+            }
+        }
+        PracticeOrderDto.FILLED -> when (o.fillBasis) {
+            "USER_QUOTE" -> "Filled at once at your live Upstox price."
+            "OPEN" -> "Filled at the official opening price."
+            "CLOSE" -> "Filled at the official closing price."
+            else -> "Filled."
+        }
+        PracticeOrderDto.REJECTED -> "Not filled: ${rejected(o.rejectReason)}."
+        PracticeOrderDto.CANCELLED -> "Cancelled."
+        else -> ""
+    }
+
+    fun rejected(reason: String?): String = when (reason) {
+        "INSUFFICIENT_CASH_AT_FILL" -> "not enough practice money at the fill price"
+        "INSUFFICIENT_HOLDINGS_AT_FILL" -> "not enough shares held at the fill"
+        "NO_PRICE" -> "no price came for it in five sessions"
+        else -> "refused"
+    }
+}
+
+object PracticeBookCopy {
+    /** Free to use is the ticket's available money; set aside is what pending orders and followed strategies hold. */
+    fun cashLine(book: PracticeBook): String {
+        val a = book.account
+        val aside = a.cash - a.availableCash
+        return listOfNotNull(
+            "Free to use ${rupees(a.availableCash)}",
+            aside.takeIf { it.signum() > 0 }?.let { "Set aside ${rupees(it)}" },
+            "Holdings ${rupees(book.total - a.cash)}"
+        ).joinToString(" · ")
+    }
+
+    private fun rupees(v: BigDecimal) = MarksyFormat.rupees(v.toDouble())
 }
 
 data class PracticeEstimate(val tradedValue: BigDecimal, val cost: BigDecimal, val total: BigDecimal)

@@ -63,7 +63,7 @@ data class PracticeOrderDto(
             json.textOrNull("orderId") ?: throw JSONException("Practice order has no orderId"), json.textOrNull("symbol") ?: "",
             json.textOrNull("side") ?: "", json.intOrNull("quantity") ?: 0, json.textOrNull("status") ?: "",
             json.textOrNull("placedAt"), json.textOrNull("fillDueAt"),
-            // Shown word for word, so it is read as sent (textOrNull trims and caps).
+            // Kept as sent (textOrNull trims and caps); screens show PracticeOrderCopy's one line instead.
             if (json.isNull("fillRule")) "" else json.optString("fillRule"),
             json.textOrNull("quoteCheck"), json.decimalOrNull("referencePrice"), json.textOrNull("filledAt"), json.decimalOrNull("fillPrice"),
             json.textOrNull("fillBasis"), json.decimalOrNull("tradedValue"), json.decimalOrNull("cost"), json.decimalOrNull("realisedPnl"),
