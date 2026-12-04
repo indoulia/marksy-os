@@ -152,7 +152,7 @@ internal fun ScorecardsView(
                                     ?.value?.let { TrustModel.bestHorizon(it.byHorizon, e.body.trust.minimumCompleted) }
                             }
                             TrustRow(
-                                e, Follows.isFollowing(followed, follow, e.following), isOpen, best[key],
+                                repository, filter, e, Follows.isFollowing(followed, follow, e.following), isOpen, best[key],
                                 onToggle = { expanded = if (isOpen) null else key }, onFollow = { toggleFollow(follow, e.name, it) }, onOpen = { open(e) }
                             )
                         }
@@ -229,7 +229,7 @@ private fun CompareCard(name: String, body: ScorecardBodyDto, modifier: Modifier
 
 @Composable
 private fun TrustRow(
-    e: EntityScorecardDto, following: Boolean, open: Boolean, best: String?,
+    repository: MarketIntelligenceRepository, filter: ScorecardQuery, e: EntityScorecardDto, following: Boolean, open: Boolean, best: String?,
     onToggle: () -> Unit, onFollow: (Boolean) -> Unit, onOpen: () -> Unit
 ) {
     val b = e.body
@@ -274,7 +274,8 @@ private fun TrustRow(
                     )
                 }
             }
-            if (why) WhyScoreSheet(b, engine = e.engine == true) { why = false }
+            // Read only once the sheet opens, never per row.
+            if (why) WhyScoreSheet(b, engine = e.engine == true, rememberSourceAgainstIndex(repository, ScorecardSource.of(e), filter)) { why = false }
         }
     }
 }

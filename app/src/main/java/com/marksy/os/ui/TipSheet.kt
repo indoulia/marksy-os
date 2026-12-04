@@ -82,6 +82,7 @@ internal fun TipSheetContent(
         m.track?.let { PriceChart(it, progress) }
         SheetPrices(m, progress)
         if (t != null && t.alsoBy.isNotEmpty()) AlsoTippedBy(t, onRow = onSourceRow)
+        t?.tipId?.takeIf { it.isNotEmpty() }?.let { id -> TestThisButton(TestThisRequest(m.symbol, null, id, fromTip = true), "Test this tip") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             (m.trade ?: m.track?.takeIf { it.live }?.let { TipTrack.trade(m.symbol, it) })?.let { trade -> MarksyButton("${if (trade.side == TradeSide.SELL) "Sell" else "Buy"} ${m.symbol}", { onTrade(trade) }, Modifier.weight(1f)) }
             MarksyButton("View stock", { onOpenStock(m.symbol) }, Modifier.weight(1f), style = MarksyButtonStyle.Outlined, color = MarksyTheme.TextPrimary)

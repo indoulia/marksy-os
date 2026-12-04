@@ -37,6 +37,8 @@ import com.marksy.os.MarksyFormat
 import com.marksy.os.market.InstrumentLifecycleDto
 import com.marksy.os.market.LedgerCalls
 import com.marksy.os.market.MarketDataState
+import com.marksy.os.market.TrackedTip
+import com.marksy.os.market.TrackedTips
 import com.marksy.os.upstox.Candle
 import com.marksy.os.upstox.ChartRange
 import com.marksy.os.upstox.DepthLevel
@@ -75,7 +77,8 @@ fun StockDetailScreen(
     analysis: org.json.JSONObject? = null,
     onOpenTip: (String) -> Unit = {},
     followed: Set<com.marksy.os.market.FollowKey>? = null,
-    onToggleFollow: ((com.marksy.os.market.FollowKey, String, Boolean) -> Unit)? = null
+    onToggleFollow: ((com.marksy.os.market.FollowKey, String, Boolean) -> Unit)? = null,
+    repository: com.marksy.os.market.MarketIntelligenceRepository? = null
 ) {
     val instrument = (state as? MarketDataState.Loaded)?.value ?: (state as? MarketDataState.Stale)?.value
     // A new symbol (e.g. a tapped peer) opens at its header, not at the previous stock's scroll position.
@@ -85,7 +88,9 @@ fun StockDetailScreen(
         // Channels are listed only with a call here, but every engine is, so an engine-only box needs a tip.
         val calls = instrument?.calls?.takeIf { c -> c.engines.any { it.tips.isNotEmpty() } || c.channels.isNotEmpty() }
         calls?.let { c -> item(key = "calls") { CallsBox(c, live.quote?.lastPrice, analysis, onOpenTip, followed, onToggleFollow) } }
-        (instrument?.symbol ?: symbol)?.let { s -> item(key = "test-this") { TestThisPill(s, instrument?.companyName) } }
+        (instrument?.symbol ?: symbol)?.let { s ->
+            item(key = "test-this") { RecordAndTestThis(s, instrument?.companyName, remember(instrument) { TrackedTips.of(instrument?.calls) }, repository) }
+        }
         live.note?.let { note -> item { Text(note, color = MarksyTheme.TextMuted, style = MarksyType.Meta) } }
         val levels = LedgerCalls.chartLevels(LedgerCalls.leadingMarksyCall(instrument?.calls))
         if (live.quote != null || live.candles != null) item { ChartCard(live, range, onRangeSelected, levels, minutes, onMinutesSelected) }
@@ -106,6 +111,27 @@ fun StockDetailScreen(
                     Text("${e.sourceName} · ${MarksyFormat.dayTime(at(e.postedAt))}", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
                 }
             }
+        }
+    }
+}
+
+/** Where the Probability gauge was: the measured record of the source behind the stock's tracked tip, its "Why this score?" and Test this. */
+@Composable
+private fun RecordAndTestThis(symbol: String, companyName: String?, tracked: TrackedTip?, repository: com.marksy.os.market.MarketIntelligenceRepository?) {
+    val line = tracked?.let(TrackedTips::recordLine)
+    val test = TestThisRequest(symbol, companyName, tracked?.tip?.tipId)
+    if (tracked == null || line == null) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TestThisButton(test) }
+        return
+    }
+    var why by remember { mutableStateOf(false) }
+    if (why && repository != null) WhyScoreSheetFor(repository, tracked.source, tracked.engine) { why = false }
+    MarksyRowCard {
+        Text(line, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (repository != null) MarksyButton("Why this score?", onClick = { why = true }, style = MarksyButtonStyle.Text)
+            Spacer(Modifier.weight(1f))
+            TestThisButton(test)
         }
     }
 }

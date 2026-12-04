@@ -324,6 +324,8 @@ class MainActivity : ComponentActivity() {
         var showPractice by rememberSaveable { mutableStateOf(false) }
         var testThis by rememberSaveable { mutableStateOf<String?>(null) }
         var testThisName by rememberSaveable { mutableStateOf<String?>(null) }
+        var testThisTip by rememberSaveable { mutableStateOf<String?>(null) }
+        var testThisFromTip by rememberSaveable { mutableStateOf(false) }
         var showStrategies by rememberSaveable { mutableStateOf(false) }
         var strategyId by rememberSaveable { mutableStateOf<Int?>(null) }
         var strategyLabel by rememberSaveable { mutableStateOf<String?>(null) }
@@ -525,9 +527,12 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(strategyRequested) {
             strategyRequested?.let { (id, label) -> strategyId = id; strategyLabel = label; com.marksy.os.ui.StrategiesNav.detail.value = null }
         }
-        val testRequested by com.marksy.os.ui.TestThisNav.stock
+        val testRequested by com.marksy.os.ui.TestThisNav.request
         LaunchedEffect(testRequested) {
-            testRequested?.let { (symbol, name) -> testThis = symbol; testThisName = name; com.marksy.os.ui.TestThisNav.stock.value = null }
+            testRequested?.let { r ->
+                testThis = r.symbol; testThisName = r.companyName; testThisTip = r.tipId; testThisFromTip = r.fromTip
+                com.marksy.os.ui.TestThisNav.request.value = null
+            }
         }
         fun stockBack() {
             val previous = stockTrail.lastOrNull()
@@ -759,7 +764,9 @@ class MainActivity : ComponentActivity() {
                 strategyId != null -> com.marksy.os.ui.StrategyDetailScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, strategyId ?: 0, padding)
                 showPractice -> com.marksy.os.ui.PracticePortfolioScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, padding)
                 showStrategies -> com.marksy.os.ui.StrategiesScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, padding)
-                testThis != null -> com.marksy.os.ui.TestThisScreen(remember { MarksyContainer.marketIntelligence(applicationContext) }, testThis.orEmpty(), testThisName, padding)
+                testThis != null -> com.marksy.os.ui.TestThisScreen(
+                    remember { MarksyContainer.marketIntelligence(applicationContext) }, testThis.orEmpty(), testThisName, testThisTip, testThisFromTip, padding
+                )
                 showGatewaySettings -> Column(Modifier.fillMaxSize().background(MarksyTheme.Background)) {
                     LoginScreen(
                         authRepository = remember { MarksyContainer.authRepository(applicationContext) },

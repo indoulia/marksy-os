@@ -19,36 +19,52 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.marksy.os.MarksyFormat
+import com.marksy.os.market.AgainstIndexCopy
 import com.marksy.os.market.BacktestPeriod
 import com.marksy.os.market.BacktestRule
 import com.marksy.os.market.BacktestTone
+import com.marksy.os.market.LedgerCalls
+import com.marksy.os.market.LedgerTipDto
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
 import com.marksy.os.market.RuleBacktestCopy
 import com.marksy.os.market.RuleBacktestDto
 import com.marksy.os.market.RuleBacktestRequest
+import com.marksy.os.market.ScorecardQuery
+import com.marksy.os.market.SourceAgainstIndexDto
+import com.marksy.os.market.TestThisMode
+import com.marksy.os.market.TestThisModes
+import com.marksy.os.market.TipAgainstIndexDto
+import com.marksy.os.market.TipDetailDto
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
-/** Asks MainActivity to open Test this for a stock (symbol to company name) from the stock page. */
+/** What MainActivity opens Test this on: a stock, with the tip whose mode it offers, if any. */
+data class TestThisRequest(val symbol: String, val companyName: String?, val tipId: String? = null, val fromTip: Boolean = false)
+
+/** Asks MainActivity to open Test this from the stock page or a tip. */
 object TestThisNav {
-    val stock = mutableStateOf<Pair<String, String?>?>(null)
+    val request = mutableStateOf<TestThisRequest?>(null)
 }
 
-/** The stock page's way in: a small pill at the right. */
+/** The way in from the stock page and a tip: a small pill; a request with a tip adds the tip mode. */
 @Composable
-internal fun TestThisPill(symbol: String, companyName: String?) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Pill("Test this", leading = {
-            Icon(Icons.Default.Replay, contentDescription = null, tint = MarksyTheme.PrimaryEmerald, modifier = Modifier.size(MarksySize.IconSmall))
-        }) { TestThisNav.stock.value = symbol to companyName }
-    }
+internal fun TestThisButton(request: TestThisRequest, label: String = "Test this") {
+    Pill(label, leading = {
+        Icon(Icons.Default.Replay, contentDescription = null, tint = MarksyTheme.PrimaryEmerald, modifier = Modifier.size(MarksySize.IconSmall))
+    }) { TestThisNav.request.value = request }
 }
 
 private const val SIGN_IN = "Sign in to your Marksy account in Settings to use Test this."
 
-/** Test this: one pre-set rule on the stock's past official daily prices, after costs, beside buy and hold. Places no order. */
+/** Test this: a tip's own result after costs beside the Nifty 50, or one pre-set rule on past official daily prices. Places no order. */
 @Composable
-internal fun TestThisScreen(repository: MarketIntelligenceRepository, symbol: String, companyName: String?, padding: PaddingValues) {
+internal fun TestThisScreen(
+    repository: MarketIntelligenceRepository, symbol: String, companyName: String?, tipId: String?, fromTip: Boolean, padding: PaddingValues
+) {
+    val modes = remember(tipId) { TestThisModes.modes(tipId) }
+    var mode by rememberSaveable(symbol, tipId) { mutableStateOf(TestThisModes.start(tipId, fromTip)) }
     var rule by rememberSaveable(symbol) { mutableStateOf(BacktestRule.MA50_CROSS) }
     var period by rememberSaveable(symbol) { mutableStateOf(BacktestPeriod.THREE_YEARS) }
     // A new pick drops the asked request (cancelling its call), so a result never sits under the wrong rule or period.
@@ -63,7 +79,28 @@ internal fun TestThisScreen(repository: MarketIntelligenceRepository, symbol: St
     val running = result is MarketDataState.Loading
     val loaded = (result as? MarketDataState.Loaded)?.value
 
+    // The tip mode reads once when first shown; a mode switch keeps what it read.
+    var tipAttempt by remember { mutableIntStateOf(0) }
+    var detail by remember(tipId) { mutableStateOf<MarketDataState<TipDetailDto>?>(null) }
+    var measure by remember(tipId) { mutableStateOf<MarketDataState<TipAgainstIndexDto>?>(null) }
+    var record by remember(tipId) { mutableStateOf<MarketDataState<SourceAgainstIndexDto>?>(null) }
+    if (mode == TestThisMode.TIP && tipId != null) LaunchedEffect(tipId, tipAttempt) {
+        coroutineScope {
+            if (measure !is MarketDataState.Loaded) launch { measure = MarketDataState.Loading; measure = repository.tipAgainstIndex(tipId) }
+            if (detail !is MarketDataState.Loaded) detail = repository.tipDetail(tipId)
+            val source = (detail as? MarketDataState.Loaded)?.value?.ledger?.let(AgainstIndexCopy::sourceOf)
+            if (source != null && record !is MarketDataState.Loaded) { record = MarketDataState.Loading; record = repository.sourceAgainstIndex(source, ScorecardQuery()) }
+        }
+    }
+
     MarksyList(Modifier.background(MarksyTheme.Background).padding(padding)) {
+        if (modes.size > 1) item(key = "modes") {
+            MarksySegmented(modes.map { it.name }, mode.name, { mode = TestThisMode.valueOf(it) }, Modifier.fillMaxWidth(), label = { TestThisMode.valueOf(it).label })
+        }
+        if (mode == TestThisMode.TIP) {
+            tipItems((detail as? MarketDataState.Loaded)?.value?.ledger, measure, record) { tipAttempt++ }
+            return@MarksyList
+        }
         item {
             MarksyRowCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
@@ -110,6 +147,81 @@ internal fun TestThisScreen(repository: MarketIntelligenceRepository, symbol: St
             }
             is MarketDataState.Loaded -> resultItems(r.value)
             else -> Unit
+        }
+    }
+}
+
+/** A tip: its terms, how it did before and after costs beside the Nifty 50 over its own days, then its source's record. */
+private fun LazyListScope.tipItems(
+    t: LedgerTipDto?, measure: MarketDataState<TipAgainstIndexDto>?, record: MarketDataState<SourceAgainstIndexDto>?, onRetry: () -> Unit
+) {
+    t?.let { tip -> item(key = "tip") { TipTerms(tip) } }
+    when (measure) {
+        null, MarketDataState.Loading -> item(key = "tip-loading") { MarksyInlineLoader("Reading how this tip did…") }
+        MarketDataState.Unavailable -> item(key = "tip-sign-in") { Text(SIGN_IN, color = MarksyTheme.TextSecondary, style = MarksyType.Body) }
+        is MarketDataState.Error -> item(key = "tip-error") {
+            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                Text(measure.message, color = MarksyTheme.TextSecondary, style = MarksyType.Body)
+                if (measure.message == AgainstIndexCopy.UNREACHABLE) MarksyButton("Try again", onRetry, style = MarksyButtonStyle.Text)
+            }
+        }
+        is MarketDataState.Loaded -> tipResultItems(measure.value)
+        else -> Unit
+    }
+    if (record.shown()) item(key = "tip-record") { AgainstIndexCard(record, "THIS SOURCE · AGAINST THE INDEX") }
+    (measure as? MarketDataState.Loaded)?.value?.let { m ->
+        item(key = "tip-notice") {
+            Text(
+                "${AgainstIndexCopy.percent(m.costRoundTrip, signed = false)} costs are taken off each tip. Past results do not predict future ones.",
+                color = MarksyTheme.TextMuted, style = MarksyType.Meta
+            )
+        }
+    }
+}
+
+@Composable
+private fun TipTerms(t: LedgerTipDto) {
+    MarksyRowCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            Text(t.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead)
+            t.direction?.let { SideBadge(it == "SELL") }
+            Text(
+                listOfNotNull(t.channel?.name, t.caller?.name, LedgerCalls.day(t.firstSeenAt)).joinToString(" · "),
+                color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        MarksyStatRow {
+            MarksyStat("Entry", (t.enteredPrice ?: LedgerCalls.entryMid(t))?.let { MarksyFormat.rupees(it) } ?: "—", Modifier.weight(1f))
+            MarksyStat("Target", t.target?.let { MarksyFormat.rupees(it) } ?: "—", Modifier.weight(1f))
+            MarksyStat("Stop", t.stopLoss?.let { MarksyFormat.rupees(it) } ?: "—", Modifier.weight(1f))
+        }
+    }
+}
+
+private fun LazyListScope.tipResultItems(m: TipAgainstIndexDto) {
+    // Not measured: one plain sentence and no figures.
+    if (!m.measured) {
+        item(key = "tip-left-out") { MarksyCard { Text(AgainstIndexCopy.leftOut(m.leftOutReason), color = MarksyTheme.TextSecondary, style = MarksyType.Body) } }
+        return
+    }
+    fun pct(v: BigDecimal?) = v?.let { AgainstIndexCopy.percent(it) } ?: "—"
+    fun tone(v: BigDecimal?) = AgainstIndexCopy.toneOf(v).color()
+    item(key = "tip-returns") {
+        MarksyStatRow {
+            MarksyStat("Before costs", pct(m.returnBeforeCosts), Modifier.weight(1f), tone(m.returnBeforeCosts))
+            MarksyStat(
+                "After costs", pct(m.returnAfterCosts), Modifier.weight(1f), tone(m.returnAfterCosts),
+                "${AgainstIndexCopy.percent(m.costRoundTrip, signed = false)} taken off"
+            )
+        }
+    }
+    item(key = "tip-index") {
+        MarksyStatRow {
+            MarksyStat("${AgainstIndexCopy.INDEX}, same days", pct(m.indexReturn), Modifier.weight(1f), tone(m.indexReturn), AgainstIndexCopy.heldNote(m))
+            MarksyStat(
+                "Edge over the index", pct(m.edgeOverIndex), Modifier.weight(1f), tone(m.edgeOverIndex),
+                when (m.beatIndex) { true -> "Beat the index"; false -> "Behind the index"; null -> null }
+            )
         }
     }
 }
@@ -164,7 +276,7 @@ private fun LazyListScope.resultItems(r: RuleBacktestDto) {
     item(key = "notice") { Text(r.notice, color = MarksyTheme.TextMuted, style = MarksyType.Meta) }
 }
 
-private fun BacktestTone.color(): Color = when (this) {
+internal fun BacktestTone.color(): Color = when (this) {
     BacktestTone.GAIN -> MarksyTheme.Positive
     BacktestTone.LOSS -> MarksyTheme.Negative
     BacktestTone.FLAT, BacktestTone.MUTED -> MarksyTheme.TextSecondary
