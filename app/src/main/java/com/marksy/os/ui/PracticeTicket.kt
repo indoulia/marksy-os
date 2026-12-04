@@ -188,7 +188,7 @@ private fun PlacedOrder(order: PracticeOrderDto, account: PracticeAccountDto?, a
     MarksyButton("Place another", onAnother, Modifier.fillMaxWidth(), style = MarksyButtonStyle.Text)
 }
 
-private fun orderIcon(o: PracticeOrderDto): ImageVector = when (o.status) {
+internal fun orderIcon(o: PracticeOrderDto): ImageVector = when (o.status) {
     PracticeOrderDto.FILLED -> Icons.Default.CheckCircle
     PracticeOrderDto.PENDING -> Icons.Default.Schedule
     PracticeOrderDto.CANCELLED -> Icons.Default.Block
