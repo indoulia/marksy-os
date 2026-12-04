@@ -219,6 +219,6 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
         private val _followed = MutableStateFlow<Set<FollowKey>?>(null)
         /** The last follow set the server returned (null until read); memory only, re-read on every follow screen. */
         val followed: StateFlow<Set<FollowKey>?> = _followed
-        internal fun forgetFollows() { _followed.value = null }  // tests only: the state before any server read
+        internal fun forgetFollows() { _followed.value = null }  // the state before any server read: tests and Clear All Data
     }
 }
