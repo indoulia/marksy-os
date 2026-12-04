@@ -14,13 +14,16 @@ private fun JSONObject.decimal(name: String): BigDecimal = decimalOrNull(name) ?
 data class PracticeAccountDto(
     val startingCash: BigDecimal, val cash: BigDecimal, val reservedCash: BigDecimal, val availableCash: BigDecimal,
     val holdingsValue: BigDecimal, val totalValue: BigDecimal, val totalCostPaid: BigDecimal, val realisedPnl: BigDecimal,
-    val unrealisedPnl: BigDecimal, val pendingOrders: Int, val costRatePerSide: BigDecimal, val resetAt: String?
+    val unrealisedPnl: BigDecimal, val pendingOrders: Int, val costRatePerSide: BigDecimal, val resetAt: String?,
+    /** Set aside for followed strategies; zero from a server without follows. */
+    val followedCash: BigDecimal = BigDecimal.ZERO
 ) {
     companion object {
         fun parse(json: JSONObject) = PracticeAccountDto(
             json.decimal("startingCash"), json.decimal("cash"), json.decimal("reservedCash"), json.decimal("availableCash"),
             json.decimal("holdingsValue"), json.decimal("totalValue"), json.decimal("totalCostPaid"), json.decimal("realisedPnl"),
-            json.decimal("unrealisedPnl"), json.intOrNull("pendingOrders") ?: 0, json.decimal("costRatePerSide"), json.textOrNull("resetAt")
+            json.decimal("unrealisedPnl"), json.intOrNull("pendingOrders") ?: 0, json.decimal("costRatePerSide"), json.textOrNull("resetAt"),
+            json.decimalOrNull("followedCash") ?: BigDecimal.ZERO
         )
     }
 }

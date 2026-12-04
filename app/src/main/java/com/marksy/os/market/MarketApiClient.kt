@@ -60,6 +60,13 @@ interface MarketApiClient {
     suspend fun resetPractice(): PracticeAccountDto = throw MarketApiException("Practice is not supported")
     /** Test this: one pre-set rule on one stock's past official daily prices (`/me/rule-backtest`); reads only. */
     suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = throw MarketApiException("Test this is not supported")
+    /** Marksy's own strategies (`/strategies`): read-only; none is proven yet. */
+    suspend fun strategies(): List<StrategyDto> = throw MarketApiException("Strategies are not supported")
+    suspend fun strategy(versionId: Int): StrategyDetailDto = throw MarketApiException("Strategies are not supported")
+    /** Following a strategy with practice money (`/me/practice/follows`); there is no real-money follow. */
+    suspend fun practiceFollows(): List<PracticeFollowDto> = throw MarketApiException("Following is not supported")
+    suspend fun followStrategy(versionId: Int, amount: Int): PracticeFollowDto = throw MarketApiException("Following is not supported")
+    suspend fun stopFollowing(followId: String): PracticeFollowDto = throw MarketApiException("Following is not supported")
 }
 
 /** [status] is the HTTP status, or 401 when no session exists, so a screen can word the failure instead of showing it. */
@@ -219,6 +226,21 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
     override suspend fun resetPractice(): PracticeAccountDto = PracticeAccountDto.parse(execute("$base/me/practice/reset", method = "POST").getJSONObject("data"))
 
     override suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = RuleBacktestDto.parse(getData("$base/me/rule-backtest?${request.query()}"))
+
+    override suspend fun strategies(): List<StrategyDto> = StrategyDto.parseList(getDataArray("$base/strategies"))
+
+    override suspend fun strategy(versionId: Int): StrategyDetailDto = StrategyDetailDto.parse(getData("$base/strategies/$versionId"))
+
+    override suspend fun practiceFollows(): List<PracticeFollowDto> = PracticeFollowDto.parseList(getDataArray("$base/me/practice/follows"))
+
+    // The mode is always PRACTICE: the server refuses any other, and the app has no real-money follow.
+    override suspend fun followStrategy(versionId: Int, amount: Int): PracticeFollowDto = PracticeFollowDto.parse(
+        execute("$base/me/practice/follows", method = "POST", body = JSONObject().put("versionId", versionId).put("amount", amount).put("mode", "PRACTICE").toString())
+            .getJSONObject("data")
+    )
+
+    override suspend fun stopFollowing(followId: String): PracticeFollowDto =
+        PracticeFollowDto.parse(execute("$base/me/practice/follows/${encode(followId)}/stop", method = "POST").getJSONObject("data"))
 
     private fun query(filter: String) = if (filter.isEmpty()) "" else "?$filter"
 
