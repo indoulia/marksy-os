@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -63,7 +64,7 @@ internal fun ScorecardsView(
     repository: MarketIntelligenceRepository, query: ScorecardQuery, bottomPadding: Dp,
     onQueryChange: (ScorecardQuery) -> Unit = {}, onEditFilter: (ScorecardQuery) -> Unit = {},
     trail: List<ScorecardSource> = emptyList(), onTrailChange: (List<ScorecardSource>) -> Unit = {}, onOpenStock: (String) -> Unit = {},
-    onEcho: (com.marksy.os.market.ScorecardFilterEchoDto?) -> Unit = {}
+    onEcho: (com.marksy.os.market.ScorecardFilterEchoDto?) -> Unit = {}, detailFilter: FloatingAction? = null
 ) {
     // The tabs share one filter, so switching tabs reads nothing new.
     val filter = query.copy(entity = ScorecardEntity.CHANNEL)
@@ -83,7 +84,7 @@ internal fun ScorecardsView(
         BackHandler(onBack = back)
         ScorecardDetailScreen(
             repository, source, query, bottomPadding, followed, toggleFollow, onBack = back,
-            onOpenSource = { onTrailChange(ScorecardNav.open(trail, it)) }, onOpenStock = onOpenStock
+            onOpenSource = { onTrailChange(ScorecardNav.open(trail, it)) }, onOpenStock = onOpenStock, filter = detailFilter
         )
         return
     }
@@ -261,10 +262,12 @@ private fun TrustRow(
         }
         if (open) Column(Modifier.padding(top = MarksySpace.Gap), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             MarksyDivider()
-            TrustModel.hitLine(b)?.let { Kv("Hit rate", it) }
-            TrustModel.factors(b.trust)?.let { Kv("Score", it) }
-            TrustModel.delivered(b)?.let { Kv("Returns delivered", it) }
-            best?.let { Kv("Best horizon", it) }
+            b.performance.hitRatePct?.let { hit ->
+                val text = MarksyFormat.percent(hit, 0, signed = false)
+                ComparisonBar("Hit rate", text, (hit / 100).toFloat().coerceIn(0f, 1f), MarksyTheme.Positive, diverging = false, description = "Hit rate $text")
+            }
+            TrustModel.promised(b)?.let { PromisedBars(it) }
+            best?.let { Kv("Best hit rate", it) }
             var why by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf("Why this score?" to { why = true }, "Full record ›" to onOpen).forEach { (label, tap) ->
@@ -277,6 +280,17 @@ private fun TrustRow(
             // Read only once the sheet opens, never per row.
             if (why) WhyScoreSheet(b, engine = e.engine == true, rememberSourceAgainstIndex(repository, ScorecardSource.of(e), filter), e.name) { why = false }
         }
+    }
+}
+
+/** ₹100 the targets promised beside what the tips made or lost, on one scale. */
+@Composable
+internal fun PromisedBars(p: Promised) {
+    val got = if (p.gain) p.rupees.toDouble() else -p.rupees.toDouble()
+    val scale = SheetVisuals.bars(listOf(100.0, got))
+    Column(Modifier.clearAndSetSemantics { contentDescription = p.sentence }, verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+        ComparisonBar("Promised", "₹100", scale.shares[0], MarksyTheme.TextMuted, scale.diverging, valueColor = MarksyTheme.TextSecondary)
+        ComparisonBar(if (p.gain) "Made" else "Lost", "₹${p.rupees}", scale.shares[1], if (p.gain) MarksyTheme.Positive else MarksyTheme.Negative, scale.diverging)
     }
 }
 

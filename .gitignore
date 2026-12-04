@@ -8,6 +8,11 @@ app/build/
 # Local machine config (SDK path etc.) — never commit
 local.properties
 
+# Release signing: keys and their passwords stay on the signing machine
+keystore.properties
+*.jks
+*.keystore
+
 # IDE
 .idea/
 *.iml

@@ -75,6 +75,9 @@ internal data class PriceTrack(
     val currentText: String? get() = current?.let(TipTrack::price)
 }
 
+/** The shapes the price track draws, for its legend. */
+internal enum class TrackMark { RING, TICK, ZONE, DOT, DIAMOND }
+
 /** A Marksy or Trust score chip; [source] is the scorecard it opens. */
 internal data class ScoreChip(val label: String, val score: Int, val tone: TrackTone, val source: ScorecardSource?)
 
@@ -243,6 +246,18 @@ internal object TipTrack {
     }
 
     fun band(score: Int): TrackTone = band(score.toDouble())
+
+    /** The markers TrackBar draws, left to right in the order a tip lives them, each with its word; none without a bar. */
+    fun legend(track: PriceTrack): List<Pair<TrackMark, String>> {
+        if (!track.hasBar) return emptyList()
+        val entry = when {
+            track.entryRef != null -> TrackMark.TICK to "Entry"
+            track.zoneLow != null && track.zoneHigh != null -> TrackMark.ZONE to if (track.zoneLow == track.zoneHigh) "Entry" else "Entry zone"
+            else -> null
+        }
+        val now = track.current?.let { TrackMark.DOT to if (track.closeCaption != null) "Last close" else if (track.live) "Now" else "Last price" }
+        return listOfNotNull(track.recommended?.let { TrackMark.RING to "Recommended" }, entry, now, track.exit?.let { TrackMark.DIAMOND to "Exit" })
+    }
 
     fun trustChip(score: Int?, source: ScorecardSource?): ScoreChip? = score?.let { ScoreChip("Trust", it, band(it), source) }
 

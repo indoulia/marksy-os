@@ -15,11 +15,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
 class SheetVisualsTest {
     private val ist = ZoneId.of("Asia/Kolkata")
+    private val placed = Instant.parse("2026-12-04T12:42:00Z")
 
     private fun shares(vararg v: Double?, max: Double? = null) = SheetVisuals.bars(v.toList(), max)
 
@@ -152,6 +154,15 @@ class SheetVisualsTest {
         assertEquals(Verdict("Level with buy & hold", TrackTone.NEUTRAL), SheetVisuals.ruleVerdict(rule(ret = "10.04", hold = "9.96", tooFew = false)))
     }
 
+    // Phone 2026-12-04: −49.6% against buy and hold's −80% read "Beat buy & hold" with a rising arrow, like a gain.
+    @Test
+    fun aLossNeverReadsAsAGainNorAGainAsALoss() {
+        assertEquals(Verdict("Lost less than buy & hold", TrackTone.NEUTRAL), SheetVisuals.ruleVerdict(rule(ret = "-49.6", hold = "-80", tooFew = false)))
+        assertEquals(Verdict("Gained less than buy & hold", TrackTone.NEUTRAL), SheetVisuals.ruleVerdict(rule(ret = "12", hold = "30", tooFew = false)))
+        assertEquals(Verdict("Beat buy & hold", TrackTone.POSITIVE, up = true), SheetVisuals.ruleVerdict(rule(ret = "5", hold = "-10", tooFew = false)))
+        assertEquals(Verdict("Lost less than buy & hold", TrackTone.MUTED), SheetVisuals.ruleVerdict(rule(ret = "-49.6", hold = "-80")))
+    }
+
     @Test
     fun tradesPillWarnsBelowTheServersMinimum() {
         assertEquals(Verdict("25 trades · too few", TrackTone.WARNING), SheetVisuals.tradesPill(rule()))
@@ -218,22 +229,22 @@ class SheetVisualsTest {
 
     @Test
     fun orderStepsShowWhereTheOrderIs() {
-        val pending = SheetVisuals.orderSteps(order(), ist)
+        val pending = SheetVisuals.orderSteps(order(), ist, placed)
         assertEquals(listOf("Placed", "Fills", "In portfolio"), pending.map { it.label })
         assertEquals(listOf(StepState.DONE, StepState.NOW, StepState.TODO), pending.map { it.state })
-        assertEquals(listOf("Fri, 18:12", "Mon, 09:15", null), pending.map { it.at })
+        assertEquals(listOf("Fri, 18:12", "Mon at market open", null), pending.map { it.at })
 
-        val sold = SheetVisuals.orderSteps(order(PracticeOrderDto.FILLED, side = "SELL", fillPrice = "190.25"), ist)
+        val sold = SheetVisuals.orderSteps(order(PracticeOrderDto.FILLED, side = "SELL", fillPrice = "190.25"), ist, placed)
         assertEquals(listOf("Placed", "Filled", "Cash added"), sold.map { it.label })
         assertTrue(sold.all { it.state == StepState.DONE })
 
         // A refused or cancelled order never reaches the portfolio, so that step is left off.
-        val refused = SheetVisuals.orderSteps(order(PracticeOrderDto.REJECTED), ist)
+        val refused = SheetVisuals.orderSteps(order(PracticeOrderDto.REJECTED), ist, placed)
         assertEquals(listOf("Placed", "Not filled"), refused.map { it.label })
         assertEquals(StepState.FAILED, refused[1].state)
         assertNull(refused[1].at)
         assertEquals("Placed Fri, 18:12. Not filled.", SheetVisuals.stepsDescription(refused))
-        assertEquals("Placed Fri, 18:12. Fills Mon, 09:15. In portfolio: not yet.", SheetVisuals.stepsDescription(pending))
+        assertEquals("Placed Fri, 18:12. Fills Mon at market open. In portfolio: not yet.", SheetVisuals.stepsDescription(pending))
     }
 
     @Test

@@ -44,12 +44,10 @@ class TrustModelTest {
     }
 
     @Test
-    fun theHitLineShowsTheLikelyRangeFromTheServerFloorAndTheAppCeiling() {
+    fun theLikelyRangeComesFromTheServerFloorAndTheAppCeiling() {
         val b = body(score = 22, successful = 74, completed = 210, hit = 35.24, wilson = 0.290949, quality = 0.56)
         assertEquals(29 to 42, TrustModel.likely(b))
-        assertEquals("35% · likely 29–42%", TrustModel.hitLine(b))
-        assertEquals("35%", TrustModel.hitLine(body(completed = 4, successful = 1, hit = 35.0)))
-        assertNull(TrustModel.hitLine(body()))
+        assertNull(TrustModel.likely(body(completed = 4, successful = 1, hit = 35.0)))
     }
 
     // V1: every score explains itself, with this source's own numbers and what the score leaves out.
@@ -104,8 +102,15 @@ class TrustModelTest {
         )
         assertNull(TrustModel.factors(t.copy(trustScore = null)))
         assertEquals("A score needs 20 closed tips; 4 so far.", TrustModel.scoreWhy(ScorecardTrustDto(null, 4, 20, null, null, 0)))
-        assertEquals("62% of promised", TrustModel.delivered(body(realization = 61.8)))
-        assertEquals("−12% of promised", TrustModel.delivered(body(realization = -12.0)))
+    }
+
+    // Phone 2026-12-04: "Delivered −10% of promised" was jargon. The server's figure is the closed tips' returns added up over what their targets promised.
+    @Test
+    fun deliveredReadsAsRupeesForEveryHundredPromised() {
+        assertEquals(Promised(62, gain = true, "For every ₹100 the targets promised, tips made ₹62."), TrustModel.promised(body(realization = 61.8)))
+        assertEquals(Promised(12, gain = false, "For every ₹100 the targets promised, tips lost ₹12."), TrustModel.promised(body(realization = -12.0)))
+        assertEquals(Promised(0, gain = true, "For every ₹100 the targets promised, tips made ₹0."), TrustModel.promised(body(realization = -0.2)))
+        assertNull(TrustModel.promised(body()))
     }
 
     @Test

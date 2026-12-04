@@ -177,7 +177,7 @@ private fun PlacedOrder(order: PracticeOrderDto, account: PracticeAccountDto?, a
         Text(PracticeOrderCopy.line(order, Instant.now()), color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, textAlign = TextAlign.Center)
         VerdictPill(SheetVisuals.orderPill(order, approx), TrackTone.NEUTRAL)
     }
-    OrderSteps(SheetVisuals.orderSteps(order, PracticeSession.IST))
+    OrderSteps(SheetVisuals.orderSteps(order, PracticeSession.IST, Instant.now()))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
         Text("Practice money free", color = MarksyTheme.TextSecondary, style = MarksyType.Small, modifier = Modifier.weight(1f))
         Text(account?.let { MarksyFormat.rupees(it.availableCash.toDouble()) } ?: "—", color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold)
@@ -197,7 +197,7 @@ internal fun orderIcon(o: PracticeOrderDto): ImageVector = when (o.status) {
 
 /** Three steps joined by lines; done green, due amber, failed red, to come grey. Read out as one sentence. */
 @Composable
-private fun OrderSteps(steps: List<OrderStep>) {
+internal fun OrderSteps(steps: List<OrderStep>) {
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = SheetVisuals.stepsDescription(steps) }) {
         steps.forEachIndexed { i, s ->
             // Level with the centre of the step's icon row.

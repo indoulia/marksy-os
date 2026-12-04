@@ -10,8 +10,10 @@ import com.marksy.os.market.ScorecardTrustDto
 import com.marksy.os.market.SourceAgainstIndexDto
 import com.marksy.os.market.StrategyDto
 import com.marksy.os.market.StrategyResultsDto
+import com.marksy.os.practice.PracticeOrderCopy
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -96,11 +98,17 @@ internal object SheetVisuals {
         AgainstIndexCopy.BESIDE_TRUST
     )
 
-    /** Against buy and hold as both print (one decimal); muted with too few trades, so it never reads as a win or a loss. */
+    /**
+     * Against buy and hold as both print (one decimal); a loss that beat it, or a gain that trailed it, stays neutral with no arrow.
+     * Muted with too few trades, so it never reads as a win or a loss.
+     */
     fun ruleVerdict(r: RuleBacktestDto): Verdict {
-        val diff = r.returnPct.setScale(1, RoundingMode.HALF_UP).compareTo(r.buyHoldReturnPct.setScale(1, RoundingMode.HALF_UP))
+        val own = r.returnPct.setScale(1, RoundingMode.HALF_UP)
+        val diff = own.compareTo(r.buyHoldReturnPct.setScale(1, RoundingMode.HALF_UP))
         val v = when {
+            diff > 0 && own.signum() < 0 -> Verdict("Lost less than buy & hold", TrackTone.NEUTRAL)
             diff > 0 -> Verdict("Beat buy & hold", TrackTone.POSITIVE, up = true)
+            diff < 0 && own.signum() > 0 -> Verdict("Gained less than buy & hold", TrackTone.NEUTRAL)
             diff < 0 -> Verdict("Lost to buy & hold", TrackTone.NEGATIVE, up = false)
             else -> Verdict("Level with buy & hold", TrackTone.NEUTRAL)
         }
@@ -156,12 +164,12 @@ internal object SheetVisuals {
     }
 
     /** Placed, then the fill (due, done or failed), then the holding or cash it leads to unless it failed; times in [zone]. */
-    fun orderSteps(o: PracticeOrderDto, zone: ZoneId): List<OrderStep> {
+    fun orderSteps(o: PracticeOrderDto, zone: ZoneId, now: Instant): List<OrderStep> {
         fun at(iso: String?) = iso?.let { runCatching { MarksyFormat.weekdayTime(OffsetDateTime.parse(it).atZoneSameInstant(zone)) }.getOrNull() }
         val placed = OrderStep("Placed", StepState.DONE, at(o.placedAt))
         val fill = when (o.status) {
             PracticeOrderDto.FILLED -> OrderStep("Filled", StepState.DONE, at(o.filledAt))
-            PracticeOrderDto.PENDING -> OrderStep("Fills", StepState.NOW, at(o.fillDueAt))
+            PracticeOrderDto.PENDING -> OrderStep("Fills", StepState.NOW, PracticeOrderCopy.fillWhen(o, now))
             PracticeOrderDto.CANCELLED -> return listOf(placed, OrderStep("Cancelled", StepState.FAILED, at(o.cancelledAt)))
             else -> return listOf(placed, OrderStep("Not filled", StepState.FAILED, null))
         }
