@@ -48,7 +48,7 @@ internal object DataControlCopy {
     /** From marksy-api docs/account-deletion.md. */
     val DELETED = listOf(
         PrivacyItem(Icons.Outlined.AccountCircle, "Your account", "Login, profile and every sign-in"),
-        PrivacyItem(Icons.Default.Payments, "Practice account", "Money, holdings, orders and strategy follows"),
+        PrivacyItem(Icons.Default.Payments, "Practice account", "Money, holdings, orders, daily value history and strategy follows"),
         PrivacyItem(Icons.Default.Bookmarks, "Follows and alerts", "Sources you follow, your alerts and read marks"),
         PrivacyItem(Icons.Default.Tune, "Your settings", "Preferences, journal and tracked IPOs"),
         PrivacyItem(Icons.Outlined.SwapHoriz, "Connections", "Upstox link and app keys on the server")
