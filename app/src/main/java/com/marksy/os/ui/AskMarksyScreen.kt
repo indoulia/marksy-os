@@ -235,7 +235,7 @@ fun AskMarksyScreen(
 }
 
 @Composable
-private fun Greeting(compact: Boolean) {
+internal fun Greeting(compact: Boolean, subtitle: String = "Ask about notifications, emails, reminders or stocks, or name a page to open.") {
     val pulse = rememberInfiniteTransition(label = "OrbPulse")
     val orbScale by pulse.animateFloat(
         initialValue = 0.95f,
@@ -260,7 +260,7 @@ private fun Greeting(compact: Boolean) {
             Spacer(Modifier.height(MarksySpace.ListGap))
             Text("Hi! I'm Marksy.", color = MarksyTheme.TextPrimary, style = MarksyType.Title, textAlign = TextAlign.Center)
             Text(
-                "Ask about notifications, emails, reminders or stocks, or name a page to open.",
+                subtitle,
                 color = MarksyTheme.TextSecondary,
                 style = MarksyType.Body,
                 textAlign = TextAlign.Center
