@@ -136,6 +136,20 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun ruleBacktest(request: RuleBacktestRequest): MarketDataState<RuleBacktestDto> = fetch(backtest = true) { it.ruleBacktest(request) }
 
+    suspend fun strategies(): MarketDataState<List<StrategyDto>> =
+        fetch(emptyCheck = { it.isEmpty() }, copy = { StrategyCopy.of(it, StrategyCopy.NOT_AVAILABLE) }) { it.strategies() }
+
+    suspend fun strategy(versionId: Int): MarketDataState<StrategyDetailDto> =
+        fetch(copy = { StrategyCopy.of(it, StrategyCopy.NOT_AVAILABLE) }) { it.strategy(versionId) }
+
+    suspend fun practiceFollows(): MarketDataState<List<PracticeFollowDto>> = fetch(copy = followCopy) { it.practiceFollows() }
+
+    suspend fun followStrategy(versionId: Int, amount: Int): MarketDataState<PracticeFollowDto> = fetch(copy = followCopy) { it.followStrategy(versionId, amount) }
+
+    suspend fun stopFollowing(followId: String): MarketDataState<PracticeFollowDto> = fetch(copy = followCopy) { it.stopFollowing(followId) }
+
+    private val followCopy: (Exception) -> MarketDataState<Nothing> = { StrategyCopy.of(it, StrategyCopy.FOLLOW_NOT_AVAILABLE) }
+
     private val incompleteRange = MarketDataState.Error("Pick a start and an end date")
 
     // 4b review M1: the ledger screens word a session or access failure; signed out or 401 is the existing sign-in state.
@@ -170,6 +184,7 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
         ledger: Boolean = false,
         practice: Boolean = false,
         backtest: Boolean = false,
+        copy: ((Exception) -> MarketDataState<Nothing>)? = null,
         call: suspend (MarketApiClient) -> T
     ): MarketDataState<T> {
         val activeClient = client ?: return MarketDataState.Unavailable
@@ -180,11 +195,13 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: IOException) {
-                if (practice) PracticeCopy.of(error)
+                if (copy != null) copy(error)
+                else if (practice) PracticeCopy.of(error)
                 else if (backtest) RuleBacktestCopy.of(error)
                 else (if (ledger) ledgerCopy(error) else null) ?: MarketDataState.Error(error.message ?: "Market data unavailable")
             } catch (error: JSONException) {
-                if (practice) PracticeCopy.of(error) else if (backtest) RuleBacktestCopy.of(error) else MarketDataState.Error(error.message ?: "Market data unavailable")
+                if (copy != null) copy(error)
+                else if (practice) PracticeCopy.of(error) else if (backtest) RuleBacktestCopy.of(error) else MarketDataState.Error(error.message ?: "Market data unavailable")
             }
         }
     }

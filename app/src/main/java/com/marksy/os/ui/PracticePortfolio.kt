@@ -15,6 +15,7 @@ import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
 import com.marksy.os.market.PracticeAccountDto
 import com.marksy.os.market.PracticeCopy
+import com.marksy.os.market.PracticeFollowDto
 import com.marksy.os.market.PracticeHoldingDto
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.practice.PracticeBook
@@ -98,6 +99,10 @@ internal fun PracticePortfolioScreen(repository: MarketIntelligenceRepository, p
         }
         ordersLoading = false
     }
+    var followed by remember { mutableStateOf<List<PracticeFollowDto>>(emptyList()) }
+    // A server without follows just shows none.
+    LaunchedEffect(version) { followed = (repository.practiceFollows() as? MarketDataState.Loaded)?.value.orEmpty() }
+    var openFollow by remember { mutableStateOf<String?>(null) }
     var selling by remember { mutableStateOf<TradeIntent?>(null) }
     selling?.let { PracticeTicketSheet(it) { selling = null; version++ } }
     var open by remember { mutableStateOf<String?>(null) }
@@ -125,6 +130,12 @@ internal fun PracticePortfolioScreen(repository: MarketIntelligenceRepository, p
                 items(book.holdings, key = { "h-" + it.holding.symbol }) { line ->
                     HoldingRow(line, open == line.holding.symbol, onToggle = { open = if (open == line.holding.symbol) null else line.holding.symbol }) {
                         selling = TradeIntent(line.holding.symbol, TradeSide.SELL, line.price?.toDouble())
+                    }
+                }
+                if (followed.isNotEmpty()) {
+                    item { SectionLabel("Followed strategies", count = followed.count { it.active }) }
+                    items(followed, key = { "f-" + it.followId }) { f ->
+                        FollowedStrategyRow(f, openFollow == f.followId) { openFollow = if (openFollow == f.followId) null else f.followId }
                     }
                 }
                 item { SectionLabel("Your orders") }
@@ -163,7 +174,7 @@ internal fun PracticePortfolioScreen(repository: MarketIntelligenceRepository, p
         MarksyDialog(
             onDismissRequest = { if (!resetting) confirmReset = false },
             title = { Text("Reset practice account?", color = MarksyTheme.TextPrimary) },
-            text = { Text("Practice money goes back to $start. Your practice holdings and orders are cleared.", color = MarksyTheme.TextSecondary) },
+            text = { Text("Practice money goes back to $start. Your practice holdings, orders and followed strategies are cleared.", color = MarksyTheme.TextSecondary) },
             confirmButton = {
                 MarksyButton("Reset", {
                     resetting = true
@@ -199,6 +210,10 @@ private fun Summary(book: PracticeBook) {
         )
         if (a.pendingOrders > 0) Text(
             "${a.pendingOrders} order${if (a.pendingOrders == 1) "" else "s"} waiting for a price · ${MarksyFormat.rupees(a.reservedCash.toDouble())} set aside",
+            color = MarksyTheme.TextMuted, style = MarksyType.Meta
+        )
+        if (a.followedCash.signum() > 0) Text(
+            "${MarksyFormat.rupees(a.followedCash.toDouble())} set aside for followed strategies",
             color = MarksyTheme.TextMuted, style = MarksyType.Meta
         )
     }
