@@ -60,6 +60,9 @@ interface MarketApiClient {
     suspend fun resetPractice(): PracticeAccountDto = throw MarketApiException("Practice is not supported")
     /** Test this: one pre-set rule on one stock's past official daily prices (`/me/rule-backtest`); reads only. */
     suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = throw MarketApiException("Test this is not supported")
+    /** One tip, and a source's closed tips, after costs against the Nifty 50 (`/tips/{id}/against-index`, `/scorecards/{entity}/{id}/against-index`). */
+    suspend fun tipAgainstIndex(tipId: String): TipAgainstIndexDto = throw MarketApiException("Against the index is not supported")
+    suspend fun sourceAgainstIndex(entity: String, id: Int, filter: String): SourceAgainstIndexDto = throw MarketApiException("Against the index is not supported")
     /** Marksy's own strategies (`/strategies`): read-only; none is proven yet. */
     suspend fun strategies(): List<StrategyDto> = throw MarketApiException("Strategies are not supported")
     suspend fun strategy(versionId: Int): StrategyDetailDto = throw MarketApiException("Strategies are not supported")
@@ -226,6 +229,11 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
     override suspend fun resetPractice(): PracticeAccountDto = PracticeAccountDto.parse(execute("$base/me/practice/reset", method = "POST").getJSONObject("data"))
 
     override suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = RuleBacktestDto.parse(getData("$base/me/rule-backtest?${request.query()}"))
+
+    override suspend fun tipAgainstIndex(tipId: String): TipAgainstIndexDto = TipAgainstIndexDto.parse(getData("$base/tips/${encode(tipId)}/against-index"))
+
+    override suspend fun sourceAgainstIndex(entity: String, id: Int, filter: String): SourceAgainstIndexDto =
+        SourceAgainstIndexDto.parse(getData("$base/scorecards/${encode(entity)}/$id/against-index" + query(filter)))
 
     override suspend fun strategies(): List<StrategyDto> = StrategyDto.parseList(getDataArray("$base/strategies"))
 

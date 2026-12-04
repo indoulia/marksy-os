@@ -136,6 +136,11 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun ruleBacktest(request: RuleBacktestRequest): MarketDataState<RuleBacktestDto> = fetch(backtest = true) { it.ruleBacktest(request) }
 
+    suspend fun tipAgainstIndex(tipId: String): MarketDataState<TipAgainstIndexDto> = fetch(copy = AgainstIndexCopy::of) { it.tipAgainstIndex(tipId) }
+
+    suspend fun sourceAgainstIndex(source: ScorecardSource, query: ScorecardQuery): MarketDataState<SourceAgainstIndexDto> =
+        query.filterParams()?.let { f -> fetch(copy = AgainstIndexCopy::of) { it.sourceAgainstIndex(source.entity, source.id, f) } } ?: incompleteRange
+
     suspend fun strategies(): MarketDataState<List<StrategyDto>> =
         fetch(emptyCheck = { it.isEmpty() }, copy = { StrategyCopy.of(it, StrategyCopy.NOT_AVAILABLE) }) { it.strategies() }
 

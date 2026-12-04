@@ -42,6 +42,7 @@ import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
 import com.marksy.os.market.ScorecardSources
 import com.marksy.os.market.SeriesPointDto
+import com.marksy.os.market.SourceAgainstIndexDto
 import com.marksy.os.market.TopSymbolDto
 
 private const val RECENT_PREVIEW = 5
@@ -56,9 +57,10 @@ internal fun ScorecardDetailScreen(
     onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit
 ) {
     val state by produceState<MarketDataState<ScorecardDetailDto>>(MarketDataState.Loading, source, query) { value = repository.scorecardDetail(source, query) }
+    val againstIndex = rememberSourceAgainstIndex(repository, source, query)
     var ticket by remember { mutableStateOf<TradeIntent?>(null) }
     ticket?.let { TradeTicketSheet(it) { ticket = null } }
-    ScorecardDetailContent(state, source, bottomPadding, followed, onToggleFollow, onBack, onOpenSource, onOpenStock) { tipId, dismiss ->
+    ScorecardDetailContent(state, source, bottomPadding, followed, onToggleFollow, onBack, onOpenSource, onOpenStock, againstIndex) { tipId, dismiss ->
         TipSheetFor(
             repository, tipId, onDismiss = dismiss, onTrade = { dismiss(); ticket = it },
             onOpenStock = { dismiss(); onOpenStock(it) }, onScore = { dismiss(); onOpenSource(it) }
@@ -72,6 +74,7 @@ internal fun ScorecardDetailContent(
     state: MarketDataState<ScorecardDetailDto>, source: ScorecardSource, bottomPadding: Dp,
     followed: Set<FollowKey>?, onToggleFollow: (FollowKey, String, Boolean) -> Unit, onBack: () -> Unit,
     onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit,
+    againstIndex: MarketDataState<SourceAgainstIndexDto>? = null,
     tipSheet: @Composable (String, () -> Unit) -> Unit = { _, _ -> }
 ) {
     var openTip by remember(source) { mutableStateOf<String?>(null) }
@@ -86,8 +89,9 @@ internal fun ScorecardDetailContent(
         MarksyList(Modifier.weight(1f), bottom = bottomPadding) {
             when {
                 d != null -> {
-                    item(key = "score") { ScoreCard(d) }
+                    item(key = "score") { ScoreCard(d, againstIndex) }
                     item(key = "tiles") { Tiles(d) }
+                    if (againstIndex.shown()) item(key = "against-index") { AgainstIndexCard(againstIndex) }
                     item(key = "outcomes") { Outcomes(d) }
                     if (d.series.isNotEmpty()) item(key = "returns") { ReturnsCard(d.series) }
                     d.byHorizon.filter { it.completed > 0 }.takeIf { it.isNotEmpty() }?.let { rows -> item(key = "horizon") { HorizonCard(rows) } }
@@ -160,7 +164,7 @@ private fun DetailHeader(name: String, kind: String?, following: Boolean?, onBac
 }
 
 @Composable
-private fun ScoreCard(d: ScorecardDetailDto) {
+private fun ScoreCard(d: ScorecardDetailDto, againstIndex: MarketDataState<SourceAgainstIndexDto>?) {
     val b = d.card.body
     val score = b.trust.trustScore
     MarksyCard {
@@ -176,25 +180,48 @@ private fun ScoreCard(d: ScorecardDetailDto) {
         HitRateBand(d)
         var why by remember { mutableStateOf(false) }
         MarksyButton("Why this score?", onClick = { why = true }, style = MarksyButtonStyle.Text)
-        if (why) WhyScoreSheet(b, engine = d.card.engine == true) { why = false }
+        if (why) WhyScoreSheet(b, engine = d.card.engine == true, againstIndex) { why = false }
     }
 }
 
-/** A source's score explained with its own numbers. */
+/** A source's score explained with its own numbers, then how its closed tips did against the index. */
 @Composable
-internal fun WhyScoreSheet(b: ScorecardBodyDto, engine: Boolean, onDismiss: () -> Unit) {
+internal fun WhyScoreSheet(b: ScorecardBodyDto, engine: Boolean, againstIndex: MarketDataState<SourceAgainstIndexDto>? = null, onDismiss: () -> Unit) {
+    MarksyBottomSheet(onDismissRequest = onDismiss) { WhyScoreContent(b, engine, againstIndex) }
+}
+
+/** The sheet for a source known only by id (the stock page): its record and its read against the index load when it opens. */
+@Composable
+internal fun WhyScoreSheetFor(repository: MarketIntelligenceRepository, source: ScorecardSource, engine: Boolean, onDismiss: () -> Unit) {
+    val query = remember { ScorecardQuery() }
+    val detail by produceState<MarketDataState<ScorecardDetailDto>>(MarketDataState.Loading, source) { value = repository.scorecardDetail(source, query) }
+    val againstIndex = rememberSourceAgainstIndex(repository, source, query)
     MarksyBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide),
-            verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
-        ) {
-            Text("Why ${b.trust.trustScore?.toString() ?: "no score"}", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
-            TrustModel.why(b, engine).forEach { (label, text) ->
-                Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-                    Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
-                    Text(text, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
-                }
+        when (val d = detail) {
+            is MarketDataState.Loaded -> WhyScoreContent(d.value.card.body, d.value.card.engine ?: engine, againstIndex)
+            is MarketDataState.Error -> Text(d.message, color = MarksyTheme.TextSecondary, style = MarksyType.Body, modifier = Modifier.padding(MarksySpace.Wide))
+            MarketDataState.Unavailable -> Text("Sign in to your Marksy account in More.", color = MarksyTheme.TextSecondary, style = MarksyType.Body, modifier = Modifier.padding(MarksySpace.Wide))
+            else -> MarksyLoader("Loading ${source.name}…")
+        }
+    }
+}
+
+@Composable
+private fun WhyScoreContent(b: ScorecardBodyDto, engine: Boolean, againstIndex: MarketDataState<SourceAgainstIndexDto>?) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide),
+        verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
+    ) {
+        Text("Why ${b.trust.trustScore?.toString() ?: "no score"}", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
+        TrustModel.why(b, engine).forEach { (label, text) ->
+            Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+                Text(label, color = MarksyTheme.TextMuted, style = MarksyType.Label)
+                Text(text, color = MarksyTheme.TextPrimary, style = MarksyType.Small)
             }
+        }
+        if (againstIndex != null && againstIndex.shown()) Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+            Text("AGAINST THE INDEX", color = MarksyTheme.TextMuted, style = MarksyType.Label)
+            AgainstIndexLines(againstIndex)
         }
     }
 }
