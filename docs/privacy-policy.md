@@ -76,7 +76,7 @@ All traffic uses HTTPS (plain HTTP is turned off) and carries your signed-in ses
 - **Practice account**: resetting it in the app clears it on the server.
 - **Your Marksy account**: Settings › Privacy › Delete my account (type DELETE to confirm). The server then deletes:
   - your account and login, and every sign-in session with its address and phone model;
-  - your practice account: money, holdings, orders and strategy follows;
+  - your practice account: money, holdings, orders, daily value history and strategy follows;
   - sources you follow, your alerts and what you marked read;
   - your preferences, journal, tracked IPOs and other settings;
   - your Upstox link and app keys held by the server.

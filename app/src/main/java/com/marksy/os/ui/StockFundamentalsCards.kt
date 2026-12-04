@@ -15,21 +15,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import com.marksy.os.MarksyFormat
 import com.marksy.os.upstox.FinancialPeriod
 import com.marksy.os.upstox.FinancialSeries
+import com.marksy.os.upstox.ResultsDue
+import com.marksy.os.upstox.ReverseDcf
 import com.marksy.os.upstox.UpstoxFundamentals
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
 /** The Upstox fundamentals sections of the stock page, each shown only when Upstox returned it. */
 internal fun LazyListScope.fundamentalsContent(f: StockFundamentals, price: Double?, onOpenSymbol: (String) -> Unit) {
     if (f.profile != null) item { AboutCard(f) }
+    ResultsDue.from(f.quarterly, LocalDate.now(ZoneId.of("Asia/Kolkata")))?.let { due -> item { NextResultsCard(due) } }
     if (f.ratios.isNotEmpty()) item { RatiosCard(f, price) }
+    val pe = f.ratios.firstOrNull { it.name.equals("P/E", true) }?.companyValue
+    val assumes = ReverseDcf.inputs(f.profile?.sector, f.profile?.marketCapCr, pe, f.yearly, f.quarterly)
+    if (assumes != null && price != null) item { PriceAssumesCard(assumes, price) }
     if (f.quarterly.isNotEmpty() || f.yearly.isNotEmpty() || f.balance.isNotEmpty() || f.cashFlow.isNotEmpty()) item { FinancialsCard(f) }
     if (f.shareholding.isNotEmpty()) item { ShareholdingCard(f.shareholding) }
     if (f.actions.isNotEmpty()) item { ActionsCard(f) }
@@ -115,6 +125,61 @@ private fun RatiosCard(f: StockFundamentals, price: Double?) {
 }
 
 private fun pct(v: Double) = MarksyFormat.percent(v * 100, 2, signed = false)
+
+@Composable
+private fun NextResultsCard(due: ResultsDue) {
+    Section("Next results", note = null) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            Text(due.quarter, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold)
+            Text("Due by ${MarksyFormat.fullDay(due.by)}", color = MarksyTheme.TextSecondary, style = MarksyType.Small, modifier = Modifier.weight(1f))
+            Text(due.countdown, color = if (due.daysLeft < 0) MarksyTheme.Negative else MarksyTheme.YellowImportant, style = MarksyType.Small, fontWeight = FontWeight.SemiBold)
+        }
+        Text("Latest date allowed by the listing rules: 45 days after the quarter ends (60 for March).", color = MarksyTheme.TextSecondary, style = MarksyType.Caption)
+        Text("Exact date when the company announces its board meeting.", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
+    }
+}
+
+private fun pricingIn(price: Double, growth: Double?) = buildAnnotatedString {
+    append("At ₹${money(price)} the market is pricing in sales growth ")
+    if (growth == null) append("outside ${MarksyFormat.MINUS}30% to 80% a year")
+    else {
+        append("of about ")
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("${MarksyFormat.percent(growth * 100, 0, signed = false)} a year") }
+    }
+    append(" for ${ReverseDcf.YEARS} years.")
+}
+
+@Composable
+private fun PriceAssumesCard(inputs: ReverseDcf.Inputs, price: Double) {
+    var discount by rememberSaveable { mutableStateOf(13) }
+    var endMargin by rememberSaveable { mutableStateOf(9) }
+    var endGrowth by rememberSaveable { mutableStateOf(5) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val growth = remember(inputs, discount, endMargin, endGrowth) {
+        ReverseDcf.impliedGrowth(inputs.marketCapCr, inputs.salesCr, inputs.margin, ReverseDcf.Assumptions(discount / 100.0, endMargin / 100.0, endGrowth / 100.0))
+    }
+    Section("What the price assumes", note = "Marksy calculation") {
+        Text(pricingIn(price, growth), color = MarksyTheme.TextPrimary, style = MarksyType.Small)
+        MarksyButton("Your growth assumption", { open = true }, style = MarksyButtonStyle.Outlined)
+        Text("Discount rate $discount%, end margin $endMargin%, end growth $endGrowth%. Before debt and cash.", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
+    }
+    if (open) MarksyBottomSheet(onDismissRequest = { open = false }) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = MarksySpace.Wide).padding(bottom = MarksySpace.Wide), verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            Text("Your growth assumption", color = MarksyTheme.TextPrimary, style = MarksyType.Heading)
+            Text(pricingIn(price, growth), color = MarksyTheme.TextPrimary, style = MarksyType.Small)
+            AssumptionChoice("Discount rate", listOf(11, 12, 13, 14, 15), discount) { discount = it }
+            AssumptionChoice("End margin", listOf(5, 7, 9, 12, 15), endMargin) { endMargin = it }
+            AssumptionChoice("End growth", listOf(3, 4, 5, 6), endGrowth) { endGrowth = it }
+            Text("Change any of them and the answer moves a lot.", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
+        }
+    }
+}
+
+@Composable
+private fun AssumptionChoice(label: String, options: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+    Text(label, color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+    MarksySegmented(options.map { "$it%" }, "$selected%", { onSelect(it.removeSuffix("%").toInt()) }, Modifier.fillMaxWidth())
+}
 
 @Composable
 private fun FinancialsCard(f: StockFundamentals) {
