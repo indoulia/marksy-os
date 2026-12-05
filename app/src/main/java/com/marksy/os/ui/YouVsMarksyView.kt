@@ -1,6 +1,7 @@
 package com.marksy.os.ui
 
 import com.marksy.os.MarksyFormat
+import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.PracticeChargeRates
 import com.marksy.os.market.PracticeCompareDto
 import com.marksy.os.market.PracticeCompareLine
@@ -38,6 +39,9 @@ internal data class CompareFilter(
     }
 }
 
+/** The block's answer after a load: [data] null hides it; [failed] when a reload failed and [data] is the last good one. */
+internal class CompareLoad(val data: PracticeCompareDto?, val failed: Boolean)
+
 internal class CompareShown(val lines: List<PracticeCompareLine>, val hiddenEarly: Int)
 
 /** A line's points on a shared date axis: x and y each 0..1, y from the top. */
@@ -60,6 +64,21 @@ internal object YouVsMarksyView {
 
     /** Worth a block only with something to set beside the index. */
     fun worthShowing(d: PracticeCompareDto): Boolean = d.lines.any { it.kind != PracticeCompareLine.NIFTY }
+
+    /**
+     * A first answer must be worth a block, else it stays hidden; once shown, a failed reload keeps [previous] and its
+     * controls ([CompareLoad.failed]), so the user can switch back.
+     */
+    fun reload(previous: PracticeCompareDto?, answer: MarketDataState<PracticeCompareDto>): CompareLoad {
+        val value = (answer as? MarketDataState.Loaded)?.value
+        return when {
+            previous == null -> CompareLoad(value?.takeIf(::worthShowing), failed = false)
+            value != null && value.lines.isNotEmpty() -> CompareLoad(value, failed = false)
+            else -> CompareLoad(previous, failed = true)
+        }
+    }
+
+    fun staleNote(d: PracticeCompareDto): String = "Couldn't update. Showing ${MarksyFormat.rupees(d.amount.toDouble(), 0)} · ${periodLabel(d.period)}."
 
     fun shown(lines: List<PracticeCompareLine>, f: CompareFilter): CompareShown {
         val picked = lines.filter { f.shows(it.kind) && (f.style.tradeStyle == null || !judged(it) || it.tradeStyle == f.style.tradeStyle) }

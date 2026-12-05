@@ -1,5 +1,6 @@
 package com.marksy.os.ui
 
+import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.PracticeChargeRates
 import com.marksy.os.market.PracticeCompareDto
 import com.marksy.os.market.PracticeCompareLine
@@ -71,6 +72,32 @@ class YouVsMarksyViewTest {
         assertFalse(YouVsMarksyView.worthShowing(dto(listOf(nifty))))
         assertFalse(YouVsMarksyView.worthShowing(dto(emptyList())))
         assertTrue(YouVsMarksyView.worthShowing(dto(listOf(fade, nifty))))
+    }
+
+    @Test
+    fun aFailedOrIndexOnlyFirstLoadHidesTheBlock() {
+        val onlyIndex = PracticeCompareDto(100000, "MAX", d(1), d(2), listOf(nifty))
+        assertNull(YouVsMarksyView.reload(null, MarketDataState.Error("Not found")).data)
+        assertNull(YouVsMarksyView.reload(null, MarketDataState.Unavailable).data)
+        assertNull(YouVsMarksyView.reload(null, MarketDataState.Loaded(onlyIndex)).data)
+        val first = YouVsMarksyView.reload(null, MarketDataState.Loaded(PracticeCompareDto(100000, "MAX", d(1), d(2), listOf(fade, nifty))))
+        assertEquals(listOf(fade, nifty), first.data!!.lines)
+        assertFalse(first.failed)
+    }
+
+    @Test
+    fun aLaterFailedReloadKeepsTheLastGoodAnswerAndSaysSo() {
+        val good = PracticeCompareDto(100000, "MAX", d(1), d(2), listOf(fade, nifty))
+        val kept = YouVsMarksyView.reload(good, MarketDataState.Error("Marksy couldn't be reached."))
+        assertEquals(good, kept.data)
+        assertTrue(kept.failed)
+        assertEquals("Couldn't update. Showing ₹1,00,000 · All.", YouVsMarksyView.staleNote(kept.data!!))
+        assertEquals("Couldn't update. Showing ₹50,000 · 3M.", YouVsMarksyView.staleNote(good.copy(amount = 50_000, period = "3M")))
+        // A later answer with only the index still loads, so the controls stay.
+        val next = YouVsMarksyView.reload(good, MarketDataState.Loaded(good.copy(period = "1M", lines = listOf(nifty))))
+        assertEquals(listOf(nifty), next.data!!.lines)
+        assertFalse(next.failed)
+        assertTrue(YouVsMarksyView.reload(good, MarketDataState.Loaded(good.copy(lines = emptyList()))).failed)
     }
 
     @Test

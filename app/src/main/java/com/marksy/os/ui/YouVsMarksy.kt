@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
 import com.marksy.os.market.PracticeChargeRates
 import com.marksy.os.market.PracticeCompareDto
@@ -75,6 +74,7 @@ internal class YouVsMarksyState(private val store: PracticeCompareStore) {
     var period by mutableStateOf(store.period())
         private set
     var data by mutableStateOf<PracticeCompareDto?>(null)
+    var failed by mutableStateOf(false)
     var filter by mutableStateOf(CompareFilter())
     var open by mutableStateOf<String?>(null)
     var menu by mutableStateOf<CompareMenu?>(null)
@@ -94,7 +94,9 @@ internal fun rememberYouVsMarksy(repository: MarketIntelligenceRepository, versi
     val context = LocalContext.current.applicationContext
     val state = remember { YouVsMarksyState(PracticeCompareStore(context.getSharedPreferences(TradingModeStore.NAME, Context.MODE_PRIVATE))) }
     LaunchedEffect(repository, version, state.amount, state.period) {
-        state.data = (repository.practiceCompare(state.amount, state.period) as? MarketDataState.Loaded)?.value?.takeIf(YouVsMarksyView::worthShowing)
+        val load = YouVsMarksyView.reload(state.data, repository.practiceCompare(state.amount, state.period))
+        state.data = load.data
+        state.failed = load.failed
     }
     return state
 }
@@ -121,6 +123,7 @@ internal fun YouVsMarksyCard(state: YouVsMarksyState, rates: PracticeChargeRates
             CompareMenu.PERIOD -> ChoiceRow(YouVsMarksyView.PERIODS, state.period, YouVsMarksyView::periodLabel) { state.choose(period = it) }
             null -> Unit
         }
+        if (state.failed) Text(YouVsMarksyView.staleNote(data), color = MarksyTheme.TextMuted, style = MarksyType.Meta)
         chart?.let { c ->
             CompareLines(c, colors, YouVsMarksyView.chartDescription(data.amount, c))
             Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
