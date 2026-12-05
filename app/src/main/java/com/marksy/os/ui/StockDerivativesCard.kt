@@ -42,7 +42,7 @@ internal fun DerivativesCard(instrumentKey: String) {
             null -> MarksyInlineLoader("Loading option chain…")
             else -> c.fold(
                 onSuccess = { ch -> ChainBody(ch, expanded) { expanded = !expanded } },
-                onFailure = { Text("Option chain unavailable: ${it.message}", color = MarksyTheme.TextMuted, style = MarksyType.Meta) }
+                onFailure = { Text("Option chain unavailable right now.", color = MarksyTheme.TextMuted, style = MarksyType.Meta) }
             )
         }
     }

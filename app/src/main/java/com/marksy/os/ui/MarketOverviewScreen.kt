@@ -75,7 +75,7 @@ internal fun MarketOverviewScreen(
         sectors?.let { s -> item(key = "sectors") { SectorStrengthCard(s) } }
         when (state) {
             is MarketDataState.Loading -> item { MarksyLoader("Checking market…") }
-            is MarketDataState.Unavailable -> item { EmptyState("Market Intelligence is not configured", "Add a Market API key in More → Configure Gateway.") }
+            is MarketDataState.Unavailable -> item { EmptyState("Market intelligence is not configured", "Add a Market API key in More → Configure Gateway.") }
             is MarketDataState.Error -> item { EmptyState("Market data unavailable", state.message) }
             is MarketDataState.Empty -> item { EmptyState("No market data", "Nothing to show right now.") }
             is MarketDataState.Loaded -> overviewContent(state.value, freshnessLabel, quotes, active, nifty50, onOpenStock)

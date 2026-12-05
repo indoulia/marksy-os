@@ -48,7 +48,7 @@ class StockDetailScreenTest {
     fun aWithdrawnLosingMarksyCallShowsAsAFailedExitNotAnInvalidation() {
         compose.setContent { StockDetailScreen(state = MarketDataState.Loaded(instrument(calls(withdrawn()))), padding = PaddingValues()) }
 
-        compose.onNodeWithText("Past calls (1)").performClick()
+        compose.onNodeWithText("Past tips (1)").performClick()
         compose.onNodeWithText("Exited · Failed", substring = true).assertExists()
         compose.onNodeWithText("−3.00%", substring = true).assertExists()
         compose.onNodeWithText("Invalidated", substring = true).assertDoesNotExist()

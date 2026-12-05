@@ -84,7 +84,7 @@ private fun CallGroup(
         }
         if (open.isEmpty() && past.isEmpty()) Text("No tip on this stock", color = MarksyTheme.TextMuted, style = MarksyType.Meta)
         open.forEach { t -> OpenCall(t, withCaller, livePrice) { onOpenTip(t.tipId) } }
-        if (past.isNotEmpty()) Collapsible("Past calls (${past.size})", summary = null) {
+        if (past.isNotEmpty()) Collapsible("Past tips (${past.size})", summary = null) {
             past.forEach { t ->
                 Text(
                     LedgerCalls.pastLine(t, withCaller), color = toneColor(LedgerCalls.tone(t)), style = MarksyType.Meta, maxLines = 2,

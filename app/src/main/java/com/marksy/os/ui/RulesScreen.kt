@@ -62,7 +62,7 @@ fun RulesScreen(padding: PaddingValues) {
             }
         }
 
-        item { SectionLabel("Active Automations") }
+        item { SectionLabel("Active automations") }
 
         items(rules, key = { it.id }) { rule ->
             RuleToggleCard(

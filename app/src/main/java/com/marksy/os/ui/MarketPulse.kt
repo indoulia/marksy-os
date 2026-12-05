@@ -43,12 +43,12 @@ internal fun MarketPulseCard(market: MarketState, live: UpstoxLiveState = Upstox
         streaming || closed -> null
         liveQuotes != null -> "Upstox reconnecting · last tick ${MarksyFormat.time(Instant.ofEpochMilli((live as UpstoxLiveState.Live).lastTickAt).atZone(ZoneId.systemDefault()))}"
         live is UpstoxLiveState.Failed && live.tokenRejected -> "Upstox token rejected — update it in More → Upstox. Showing Marksy data."
-        live is UpstoxLiveState.Failed -> "Upstox unavailable (${live.message}). Showing Marksy data."
+        live is UpstoxLiveState.Failed -> "Upstox unavailable. Showing Marksy data."
         snapshot != null -> "Marksy market snapshot" + (snapshot.asOf?.let { " · as of $it" } ?: "")
         else -> null
     }
     MarksyCard(onClick = if (collapsible) ({ open = !open }) else onOpen, onClickLabel = if (collapsible) (if (open) "Fold Market Pulse" else "Open Market Pulse") else null) {
-            MarksyCardHeader("Market Pulse", icon = Icons.Default.TrendingUp, trailing = {
+            MarksyCardHeader("Market pulse", icon = Icons.Default.TrendingUp, trailing = {
                 when {
                     closed -> MarketStatusBadge("CLOSED")
                     liveQuotes != null && streaming -> MarketStatusBadge("LIVE")
