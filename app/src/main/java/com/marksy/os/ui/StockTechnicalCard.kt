@@ -103,10 +103,9 @@ private fun HistoryGroup(history: List<Pair<Candle, Trend>>) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         MarksyDivider()
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = MarksySpace.Gap), verticalAlignment = Alignment.CenterVertically) {
-            Text("Historical rating", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, modifier = Modifier.weight(1f))
+        MarksyCardHeader("Historical rating", Modifier.clickable { open = !open }.padding(vertical = MarksySpace.Gap), trailing = {
             Icon(Icons.Default.ExpandMore, contentDescription = if (open) "Collapse" else "Expand", tint = MarksyTheme.TextMuted, modifier = Modifier.size(MarksySize.Icon).rotate(if (open) 180f else 0f))
-        }
+        })
         if (open) Column(Modifier.padding(bottom = MarksySpace.Gap)) {
             history.forEach { (c, t) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = MarksySpace.Tight)) {
@@ -124,10 +123,9 @@ private fun PivotBlock(daily: List<Candle>, lastPrice: Double?) {
     var method by rememberSaveable { mutableStateOf(PivotMethod.CLASSIC) }
     val p = remember(daily, method) { Technicals.pivots(daily, LocalDate.now(IST), IST, method) } ?: return
     Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Pivot levels", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, modifier = Modifier.weight(1f))
+        MarksyCardHeader("Pivot levels", trailing = {
             MarksySegmented(PivotMethod.entries.map { it.name }, method.name, { method = PivotMethod.valueOf(it) }, label = { it.lowercase().replaceFirstChar { c -> c.uppercase() } })
-        }
+        })
         Text("From the ${ChartAxis.readout(com.marksy.os.upstox.ChartRange.Y1, p.from)} session", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
         listOf(
             listOf("R1" to p.r1, "R2" to p.r2, "R3" to p.r3),

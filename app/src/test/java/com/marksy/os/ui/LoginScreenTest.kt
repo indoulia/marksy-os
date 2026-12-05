@@ -65,7 +65,7 @@ class LoginScreenTest {
             LoginScreen(authRepository = repository(FixtureAuthApiClient()), padding = PaddingValues(), currentUserId = null, onSignedIn = {})
         }
 
-        compose.onNodeWithText("Sign In").assertExists()
+        compose.onNodeWithText("Sign in").assertExists()
     }
 
     @Test
@@ -78,7 +78,7 @@ class LoginScreenTest {
 
         compose.onNodeWithText("Marksy username").performTextInput("prsingh")
         compose.onNodeWithText("Password").performTextInput("correct-password")
-        compose.onNodeWithText("Sign In").performClick()
+        compose.onNodeWithText("Sign in").performClick()
         // A remembered session's save hops onto Dispatchers.IO for real Keystore crypto,
         // which waitForIdle() alone does not block on -- poll instead of a single check.
         compose.waitUntil(timeoutMillis = 5_000) { signedIn }
@@ -101,7 +101,7 @@ class LoginScreenTest {
         compose.onNodeWithText("prsingh").assertExists()
         val filled = SemanticsMatcher("has text") { (it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.EditableText)?.text?.length ?: 0) > 0 }
         compose.onAllNodes(hasSetTextAction())[1].assert(filled)
-        compose.onNodeWithText("Sign In").assertIsEnabled().performClick()
+        compose.onNodeWithText("Sign in").assertIsEnabled().performClick()
         compose.waitUntil(timeoutMillis = 5_000) { signedIn }
 
         assert(client.passwords == listOf("saved-pw"))
@@ -119,7 +119,7 @@ class LoginScreenTest {
 
         compose.onNodeWithText("Marksy username").performTextInput("prsingh")
         compose.onNodeWithText("Password").performTextInput("wrong-password")
-        compose.onNodeWithText("Sign In").performClick()
+        compose.onNodeWithText("Sign in").performClick()
         compose.waitForIdle()
 
         assert(!signedIn)
@@ -133,6 +133,6 @@ class LoginScreenTest {
         }
 
         compose.onNodeWithText("prsingh", substring = true).assertExists()
-        compose.onNodeWithText("Sign Out").assertExists()
+        compose.onNodeWithText("Sign out").assertExists()
     }
 }

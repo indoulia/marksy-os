@@ -39,7 +39,7 @@ fun LoginScreen(authRepository: AuthRepository, padding: PaddingValues, currentU
     ) {
         if (signedInUserId != null) {
             Text("Signed in as ${signedInUserId}", color = MarksyTheme.PrimaryEmerald, style = MarksyType.Subhead)
-            MarksyButton("Sign Out", onClick = {
+            MarksyButton("Sign out", onClick = {
                 scope.launch {
                     authRepository.logout()
                     signedInUserId = null
@@ -73,12 +73,12 @@ fun LoginScreen(authRepository: AuthRepository, padding: PaddingValues, currentU
             placeholder = "Password",
             visualTransformation = PasswordVisualTransformation()
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = remember, onCheckedChange = { remember = it })
-            Text("Remember me on this device", color = MarksyTheme.TextSecondary, style = MarksyType.Body)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Remember me on this device", color = MarksyTheme.TextSecondary, style = MarksyType.Body, modifier = Modifier.weight(1f))
+            MarksySwitch(checked = remember, onCheckedChange = { remember = it })
         }
         MarksyButton(
-            text = if (signingIn) "Signing In…" else "Sign In",
+            text = if (signingIn) "Signing in…" else "Sign in",
             onClick = {
                 if (signingIn) return@MarksyButton
                 signingIn = true

@@ -55,7 +55,7 @@ internal fun CallsBox(
         }
         AnalysisSection(analysis)
         if (calls.channels.isNotEmpty()) {
-            Text("External", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, modifier = Modifier.padding(top = MarksySpace.Gap))
+            MarksyCardHeader("External", Modifier.padding(top = MarksySpace.Gap))
         }
         calls.channels.forEach { c ->
             CallGroup(c.name, LedgerCalls.channelType(c.type), c.scorecard, c.tips, withCaller = true, livePrice, onOpenTip, follow(FollowKey.channel(c.channelId), c.name))

@@ -27,6 +27,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.heightIn
@@ -299,6 +304,31 @@ fun MarksyIconButton(
 fun MarksySwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
     // Colours come from MarksyMaterialTheme; the height drops Material's 48dp touch box.
     Switch(checked = checked, onCheckedChange = onCheckedChange, modifier = modifier.height(MarksySize.Control), enabled = enabled)
+}
+
+/** The bottom tab bar, on the Surface. */
+@Composable
+fun MarksyNavigationBar(content: @Composable RowScope.() -> Unit) =
+    NavigationBar(containerColor = MarksyTheme.Surface, contentColor = MarksyTheme.TextSecondary, content = content)
+
+/** One tab: the current one on an emerald pill; [alert] above zero puts a red count on the icon, read as [alertDescription]. */
+@Composable
+fun RowScope.MarksyNavigationItem(
+    label: String, icon: ImageVector, selected: Boolean, alert: Int = 0, alertDescription: String = label, onClick: () -> Unit
+) {
+    NavigationBarItem(
+        selected = selected, onClick = onClick,
+        icon = {
+            if (alert > 0) BadgedBox(badge = { Badge(containerColor = MarksyTheme.Negative, contentColor = MarksyTheme.TextPrimary) { Text("$alert", style = MarksyType.Caption) } }) {
+                Icon(icon, contentDescription = alertDescription, modifier = Modifier.size(MarksySize.IconLarge))
+            } else Icon(icon, contentDescription = label, modifier = Modifier.size(MarksySize.IconLarge))
+        },
+        label = { Text(label, style = MarksyType.Meta, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
+        colors = NavigationBarItemDefaults.colors(
+            selectedIconColor = MarksyTheme.OnAccent, selectedTextColor = MarksyTheme.PrimaryEmerald, indicatorColor = MarksyTheme.PrimaryEmerald,
+            unselectedIconColor = MarksyTheme.TextMuted, unselectedTextColor = MarksyTheme.TextMuted
+        )
+    )
 }
 
 /** The one dropdown: a raised panel with the Marksy border and shadow, items in Body type. */

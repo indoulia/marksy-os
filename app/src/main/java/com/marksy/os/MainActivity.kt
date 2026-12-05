@@ -694,17 +694,15 @@ class MainActivity : ComponentActivity() {
             bottomBar = {
                 Column {
                 CaptureSessionBar()
-                NavigationBar(
-                    containerColor = MarksyTheme.Surface,
-                    contentColor = MarksyTheme.TextSecondary
-                ) {
+                com.marksy.os.ui.MarksyNavigationBar {
                     (if (inbox) tabs.indices.toList() else listOf(0, 2, 3, 4)).forEach { index ->
                         val icon = tabs[index].second
                         val label = tabs[index].first
                         // A header page (Plan, Ask, Timeline…) covers the tab, so no tab shows as current.
                         val current = selectedTab == index && !hostOpen
-                        NavigationBarItem(
-                            selected = current,
+                        val alert = if (inbox && index == 1) inboxSummary.needsYou else 0
+                        com.marksy.os.ui.MarksyNavigationItem(
+                            label, icon, current, alert = alert, alertDescription = "$label, $alert need you",
                             onClick = {
                                 // Tapping a tab also closes any open sub-screen (Timeline, Calendar, …).
                                 showTimeline = false; showCalendar = false; showInsights = false
@@ -715,22 +713,7 @@ class MainActivity : ComponentActivity() {
                                 // Watchlist always opens on the fullest list.
                                 if (index == 2) watchView = ""
                                 selectedTab = index
-                            },
-                            icon = {
-                                if (inbox && index == 1 && inboxSummary.needsYou > 0) {
-                                    BadgedBox(badge = {
-                                        Badge(containerColor = MarksyTheme.Negative, contentColor = MarksyTheme.TextPrimary) { Text("${inboxSummary.needsYou}", style = MarksyType.Caption) }
-                                    }) { Icon(icon, contentDescription = "$label, ${inboxSummary.needsYou} need you", modifier = Modifier.size(MarksySize.IconLarge)) }
-                                } else Icon(icon, contentDescription = label, modifier = Modifier.size(MarksySize.IconLarge))
-                            },
-                            label = { Text(label, style = MarksyType.Meta, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MarksyTheme.OnAccent,
-                                selectedTextColor = MarksyTheme.PrimaryEmerald,
-                                indicatorColor = MarksyTheme.PrimaryEmerald,
-                                unselectedIconColor = MarksyTheme.TextMuted,
-                                unselectedTextColor = MarksyTheme.TextMuted
-                            )
+                            }
                         )
                     }
                 }

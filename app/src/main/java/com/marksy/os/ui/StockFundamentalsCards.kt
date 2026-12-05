@@ -103,7 +103,7 @@ private fun RatiosCard(f: StockFundamentals, price: Double?) {
         val graham = if (price != null && pe != null && pb != null) UpstoxFundamentals.grahamNumber(price, pe, pb) else null
         val dupont = UpstoxFundamentals.dupont(f.yearly, f.balance)
         if (graham != null || dupont != null) {
-            Text("Value checks · Marksy calculation", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead)
+            MarksyCardHeader("Value checks · Marksy calculation")
             if (graham != null && price != null) {
                 val gap = (price - graham) / graham * 100
                 Text(
