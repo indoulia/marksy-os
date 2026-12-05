@@ -12,9 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
@@ -22,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.marksy.os.MarksyFormat
+import com.marksy.os.data.MarksyContainer
+import com.marksy.os.market.MarketIntelligenceRepository
 
 /** One boxed section, two entries per row: name on top, price and day change beneath. */
 @Composable
@@ -111,15 +115,22 @@ internal fun rememberMostActive(symbols: List<String>): List<Pair<String, com.ma
     return result
 }
 
-/** NIFTY 50 constituents used to rank live movers; symbols Upstox doesn't know are simply skipped. */
+/** The built-in NIFTY 50 list, used only when Marksy's current list can't be read (offline, signed out); symbols Upstox doesn't know are simply skipped. */
 internal object Nifty50 {
-    // Sept 2025 rebalance (HEROMOTOCO out) and the Oct 2025 Tata Motors demerger (TATAMOTORS is now TMPV).
+    // As of 5 Dec 2025 (BSE in, WIPRO out; TATAMOTORS is now TMPV). The live list is `MarketIntelligenceRepository.nifty50Members`.
     val SYMBOLS = listOf(
         "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
-        "BEL", "BHARTIARTL", "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL", "GRASIM", "HCLTECH", "HDFCBANK",
+        "BEL", "BHARTIARTL", "BSE", "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL", "GRASIM", "HCLTECH", "HDFCBANK",
         "HDFCLIFE", "HINDALCO", "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY", "ITC", "JIOFIN", "JSWSTEEL",
         "KOTAKBANK", "LT", "M&M", "MARUTI", "MAXHEALTH", "NESTLEIND", "NTPC", "ONGC", "POWERGRID", "RELIANCE",
         "SBILIFE", "SBIN", "SHRIRAMFIN", "SUNPHARMA", "TATACONSUM", "TATASTEEL", "TCS", "TECHM",
-        "TITAN", "TMPV", "TRENT", "ULTRACEMCO", "WIPRO"
+        "TITAN", "TMPV", "TRENT", "ULTRACEMCO"
     )
+}
+
+/** The current NIFTY 50 members: the fallback at once, replaced when Marksy's list arrives. */
+@Composable
+internal fun rememberNifty50(repository: MarketIntelligenceRepository?): List<String> {
+    val repo = repository ?: MarksyContainer.marketIntelligence(LocalContext.current.applicationContext)
+    return produceState(Nifty50.SYMBOLS, repo) { value = repo.nifty50Members() }.value
 }

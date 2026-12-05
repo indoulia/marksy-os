@@ -68,7 +68,8 @@ internal fun MarketPulseCard(market: MarketState, live: UpstoxLiveState = Upstox
             if (open && showSource && sourceLine != null) {
                 Text(sourceLine, color = MarksyTheme.TextMuted, style = MarksyType.Caption)
             }
-            val nifty = rememberUpstoxQuotes(if (liveQuotes != null) Nifty50.SYMBOLS else emptyList())
+            val members = rememberNifty50(null)
+            val nifty = rememberUpstoxQuotes(if (liveQuotes != null) members else emptyList())
             val breadth = remember(nifty) { com.marksy.os.market.MarketBreadth.of(nifty.values.map { it.changePct }) }
 
             when {
