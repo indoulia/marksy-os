@@ -121,6 +121,19 @@ object ScorecardGraphics {
         }
     }
 
+    /** Trust over time on a fixed 0–100 scale: scored points (x 0–1, y 0 top – 1 bottom), the greyed share before the first score, the score now. */
+    data class TrustLine(val points: List<Pair<Float, Float>>, val unscored: Float, val now: Int?)
+
+    /** Null when the server sends no trust per point (an older backend). */
+    fun trustLine(series: List<SeriesPointDto>): TrustLine? {
+        if (series.none { it.completed != null }) return null
+        val s = if (series.size == 1) series + series else series
+        val last = (s.size - 1).toFloat()
+        val first = s.indexOfFirst { it.trustScore != null }
+        val points = s.mapIndexedNotNull { i, p -> p.trustScore?.let { i / last to 1 - it.coerceIn(0, 100) / 100f } }
+        return TrustLine(points, if (first < 0) 1f else first / last, s.last().trustScore)
+    }
+
     /** The delivered-vs-promised arc: its share of the half turn and colour; a shortfall below zero draws red by its size. */
     fun gauge(realizationPct: Double?): Pair<Float, Color> = when {
         realizationPct == null -> 0f to MarksyTheme.TextMuted

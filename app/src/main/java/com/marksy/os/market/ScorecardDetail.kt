@@ -8,9 +8,13 @@ data class TrustBandDto(val low: Double, val high: Double)
 
 data class HorizonHitDto(val horizon: String, val hitRatePct: Double?, val completed: Int)
 
-/** One return point: sums and running means since the series start, all fractions; the means are null from an older backend. */
+/**
+ * One return point: sums and running means since the series start, all fractions; the means are null from an older backend.
+ * [trustScore] is the source's trust over its closes by this point (null under 10); [completed] is null from an older backend.
+ */
 data class SeriesPointDto(
-    val at: String, val realisedCum: Double, val promisedCum: Double, val n: Int, val realisedAvg: Double? = null, val promisedAvg: Double? = null
+    val at: String, val realisedCum: Double, val promisedCum: Double, val n: Int, val realisedAvg: Double? = null, val promisedAvg: Double? = null,
+    val trustScore: Int? = null, val completed: Int? = null
 )
 
 data class TopSymbolDto(val symbol: String, val calls: Int, val avgActualReturn: Double?)
@@ -43,7 +47,7 @@ data class ScorecardDetailDto(
             series = json.optJSONArray("series").all().map {
                 SeriesPointDto(
                     it.textOrNull("at") ?: "", it.doubleOrNull("realisedCum") ?: 0.0, it.doubleOrNull("promisedCum") ?: 0.0, it.intOrNull("n") ?: 0,
-                    it.doubleOrNull("realisedAvg"), it.doubleOrNull("promisedAvg")
+                    it.doubleOrNull("realisedAvg"), it.doubleOrNull("promisedAvg"), it.intOrNull("trustScore"), it.intOrNull("completed")
                 )
             },
             recent = json.optJSONArray("recent").all().map(LedgerTipDto::parse),
