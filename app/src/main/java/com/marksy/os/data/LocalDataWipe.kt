@@ -39,6 +39,7 @@ object LocalDataWipe {
         PortfolioRepository(app).disconnect()
         UpstoxFeed.clear()
         MarketIntelligenceRepository.forgetFollows()
+        MarketIntelligenceRepository.forgetLastGood()
         withContext(Dispatchers.IO) {
             db.clearAllTables()
             PREFS.forEach { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }

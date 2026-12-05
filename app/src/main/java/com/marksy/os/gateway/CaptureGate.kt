@@ -151,6 +151,7 @@ object CaptureGate {
         !medium.isChat && NotificationClassifier.isOwnOrderEvent(title, body) -> OWN_ORDER
         !medium.isChat && NotificationClassifier.isOwnAccountEvent(title, body) -> OWN_ACCOUNT
         NotificationClassifier.carriesOneTimeCode(title, body) -> NOT_A_CANDIDATE
+        NotificationClassifier.isChatSummary(title, body) -> NOT_A_CANDIDATE
         !isCall(if (medium == CaptureMedium.APP_NOTIFICATION) "$title\n$body" else ChatLabels.withoutLinePrefixes(body)) -> NOT_A_CANDIDATE
         else -> null
     }

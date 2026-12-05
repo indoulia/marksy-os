@@ -2,7 +2,7 @@ package com.marksy.os.notification
 
 object NotificationClassifier {
     /** Bump when rules change so stored events are reclassified once on next launch. */
-    const val VERSION = 14
+    const val VERSION = 15
 
     enum class Category {
         TRADING, BANKING, BILLS, PAYMENTS, OTP, REMINDERS, MESSAGES,
@@ -261,6 +261,21 @@ object NotificationClassifier {
     private fun isStructuredTradingCall(text: String): Boolean =
         callExplicitHit.containsMatchIn(text) || (callDirectionWord.containsMatchIn(text) && callLevelOrStopWord.containsMatchIn(text))
 
+    // A chat app's roll-up ("529 new messages from 206 chats") quotes other messages; it is never one itself (phone test 2026-12-05).
+    private val crossChatRollUp = Regex("""\s*\d+\s+(?:new\s+|unread\s+)?messages?\s+from\s+\d+\s+(?:chats?|conversations?|groups?)\s*""", RegexOption.IGNORE_CASE)
+    private val countOnly = Regex("""\s*\d+\s+(?:new\s+|unread\s+)?messages?\s*""", RegexOption.IGNORE_CASE)
+
+    // A bare count ("5 new messages") can be one chat's own summary text beside real messages, so it alone marks a roll-up only with nothing else.
+    fun isChatSummary(title: String, body: String): Boolean {
+        val lines = body.lines().filter { it.isNotBlank() }
+        return crossChatRollUp.matches(title) || lines.any(crossChatRollUp::matches) || (lines.isNotEmpty() && lines.all(countOnly::matches))
+    }
+
+    // A broker's service notice names order types ("cover orders with stop loss will no longer be available") but is no trade.
+    private val serviceNotice = Regex("""\bno\s+longer\s+(?:be\s+)?(?:available|supported|offered)\b|\bwill\s+be\s+discontinued\b|\bwith\s+effect\s+from\b|\beffective\s+(?:from\s+)?\d""")
+
+    private fun isServiceNotice(text: String): Boolean = serviceNotice.containsMatchIn(text) && priceLevels.findAll(text).count() < 2
+
     fun classify(packageName: String, title: String, body: String): Result {
         val normalizedPackage = packageName.trim().lowercase()
         val notificationText = "$title $body".trim().lowercase()
@@ -277,6 +292,10 @@ object NotificationClassifier {
         if (otpRule.terms.any { term -> otpText.containsRuleTerm(term) } && isOneTimeCode(title, body)) {
             return Result(otpRule.category, otpRule.priority, otpRule.confidence)
         }
+
+        val messagesRule = rules.first { it.category == Category.MESSAGES }
+        if (isChatSummary(title, body)) return Result(messagesRule.category, messagesRule.priority, messagesRule.confidence)
+        if (isServiceNotice(notificationText)) return Result(Category.OTHER, 25, .80f)
 
         // A broker package is a source hint, not proof that the notification is
         // a trade. Require an actual trading signal before routing it to Marksy.

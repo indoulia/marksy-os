@@ -168,10 +168,18 @@ interface NotificationEventDao {
     @Query("DELETE FROM notification_events WHERE postedAt < :cutoff AND isTrading = 1 AND kept = 0 AND remindAt IS NULL")
     suspend fun deleteOldTrading(cutoff: Long): Int
 
+    @Query("SELECT * FROM notification_events WHERE postedAt < :cutoff AND isTrading = 1 AND kept = 0 AND remindAt IS NULL")
+    suspend fun oldTrading(cutoff: Long): List<NotificationEventEntity>
+
+    @Query("DELETE FROM notification_events WHERE id IN (:ids)")
+    suspend fun deleteIds(ids: List<Long>): Int
+
     @Transaction
     suspend fun pruneExpired(nowMillis: Long) {
         deleteOldNonTrading(RetentionPolicy.nonTradingCutoff(nowMillis))
         deleteOldTrading(RetentionPolicy.tradingCutoff(nowMillis))
+        // A trading row that is no tip (an own order, a broker notice) keeps the week other captures do (phone test 2026-12-05).
+        oldTrading(RetentionPolicy.nonTradingCutoff(nowMillis)).filterNot(RetentionPolicy::isTip).map { it.id }.chunked(PRUNE_CHUNK).forEach { deleteIds(it) }
     }
 
     // ---- EPIC-011 Smart Inbox (thread-level actions take the thread's event ids) ----
@@ -260,3 +268,6 @@ interface NotificationEventDao {
     @Query("UPDATE notification_events SET remindAt = :remindAt WHERE id = :eventId")
     suspend fun setReminder(eventId: Long, remindAt: Long?): Int
 }
+
+// Under SQLite's bound-variable limit.
+private const val PRUNE_CHUNK = 500

@@ -98,7 +98,7 @@ class TradingIntelligenceScreenTest {
 
     private var closedPage: suspend (String?) -> ClosedPredictionPageDto = { ClosedPredictionPageDto(closedCalls, null) }
 
-    private fun repository(vararg calls: ActivePredictionDto, laterPage: List<ActivePredictionDto>? = null) = MarketIntelligenceRepository(object : MarketApiClient {
+    private fun repository(vararg calls: ActivePredictionDto, laterPage: List<ActivePredictionDto>? = null, keep: Boolean = false) = MarketIntelligenceRepository(keepsLastGood = keep, client = object : MarketApiClient {
         override suspend fun myTips(status: String?, cursor: String?): MyTipPageDto {
             requested += status
             return MyTipPageDto(listOf(if (status == "ACTIVE") tip("HAL", "ACTIVE") else tip("TCS", "TARGET_HIT", "SUCCESS")), null)
@@ -126,6 +126,37 @@ class TradingIntelligenceScreenTest {
         override suspend fun ipoDetail(id: String) = throw NotImplementedError()
         override suspend fun ipoHistory(id: String) = throw NotImplementedError()
     })
+
+    // Phone test 2026-12-05: Home and Trading waited ~5 s on every visit; a new feed shows the last good lists and refreshes behind them.
+    @Test
+    fun aNewFeedShowsTheLastGoodListsAtOnceAndOnlyAGoodRefreshReplacesThem() = runBlocking {
+        MarketIntelligenceRepository.forgetLastGood()
+        var down = false
+        var symbol = "TCS"
+        closedPage = { if (down) throw java.io.IOException("offline") else ClosedPredictionPageDto(listOf(closedCall(1, symbol, "t1")), null) }
+        val repo = repository(call(1, 100.0), keep = true)
+        val first = TradingFeed(repo)
+        assertFalse(first.ready(first.historyLists(HistoryScope.ALL)))
+        first.load()
+
+        down = true
+        val again = TradingFeed(repo)
+        assertTrue(again.ready(again.historyLists(HistoryScope.ALL)))
+        assertEquals(listOf("TCS"), again.marksyClosed.items.map { it.symbol })
+        assertEquals(listOf("HAL"), again.myOpen.items.map { it.tip.symbol })
+        assertEquals(2, again.engine?.id)
+        again.load()
+        assertEquals(listOf("TCS"), again.marksyClosed.items.map { it.symbol })
+        assertFalse(again.marksyClosed.failed)
+
+        down = false; symbol = "INFY"
+        val third = TradingFeed(repo)
+        third.load()
+        assertEquals(listOf("INFY"), third.marksyClosed.items.map { it.symbol })
+        // A repository that keeps nothing (signed out, tests) starts every feed empty.
+        assertFalse(TradingFeed(repository()).marksyClosed.settled)
+        MarketIntelligenceRepository.forgetLastGood()
+    }
 
     // Regression: History's count read 19 while later pages were still loading, then jumped to 79.
     @Test

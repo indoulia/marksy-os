@@ -65,6 +65,47 @@ class IpoDetailFormatterTest {
         assertTrue(text, text.contains("Min investment: 14,994"))
     }
 
+    // Phone 2026-12-05: every metric read "Display / Status: Unavailable / Note …", and the issue value asked for shares offered beside a known issue size.
+    @Test fun financialsShowFiguresAndOnlyCountWhatIsNotPublished() {
+        fun metric(label: String, state: String, value: Any?, note: String? = null, explanation: String? = null) = JSONObject()
+            .put("label", label).put("explanation", explanation ?: JSONObject.NULL)
+            .put("display", JSONObject().put("state", state).put("value", value ?: JSONObject.NULL).put("note", note ?: JSONObject.NULL).put("evidence", org.json.JSONArray()))
+        val raw = JSONObject()
+            .put("fundamentals", org.json.JSONArray(listOf(
+                metric("Revenue", "AVAILABLE", 512.4, explanation = "As stated for FY2025."),
+                metric("EBITDA margin", "AVAILABLE", 18.25),
+                metric("Profit after tax", "UNAVAILABLE", null, "No offer document has been catalogued for this issue yet.")
+            )))
+            .put("valuation", org.json.JSONArray(listOf(
+                metric("Issue value at the top of the band", "UNAVAILABLE", null, "Needs shares offered, which no source has published yet."),
+                metric("Price band width", "AVAILABLE", 7.04, "How much latitude the issuer left itself, as a percentage."),
+                metric("Implied market capitalisation", "UNAVAILABLE", null, "Needs the post-issue share count."),
+                metric("Price to earnings at the top of the band", "MISSING", null, "The company is loss-making, so a price-to-earnings multiple does not exist.")
+            )))
+            .put("peers", org.json.JSONArray())
+
+        val f = IpoDetailFormatter.financials(raw, issueSizeCrore = 281.0)
+
+        assertEquals(
+            listOf(
+                "Fundamentals" to null, "Revenue" to "₹512.4 Cr · FY2025", "EBITDA margin" to "18.25%",
+                "Valuation" to null, "Issue value at the top of the band" to "₹281 Cr", "Price band width" to "7.04%", "Price to earnings at the top of the band" to "None"
+            ),
+            f.rows.map { it.label to it.value }
+        )
+        assertEquals(2, f.missing)
+        val noSize = IpoDetailFormatter.financials(raw, issueSizeCrore = null)
+        assertFalse(noSize.rows.any { it.label.startsWith("Issue value") })
+        assertEquals(3, noSize.missing)
+    }
+
+    // Phone 2026-12-05: server prose writes a dash as "--".
+    @Test fun doubleHyphensReadAsDashes() {
+        assertEquals("No figures — so no call", IpoDetailFormatter.prose("No figures -- so no call"))
+        val c = IpoDecisionContext.parse(JSONObject("""{"context":"LISTING_OPPORTUNITY","verdict":"NO_DECISION","uncertainties":["No subscription figures -- no demand evidence."]}"""))
+        assertEquals("No subscription figures — no demand evidence.", c.reason)
+    }
+
     // Regression: Marksy sends decimals as strings ("5.37888406"), which skipped the 2-decimal rule.
     @Test fun decimalStringsAreRoundedToTwoPlaces() {
         val rows = IpoDetailFormatter.rows(JSONObject(mapOf("upsidePct" to "5.37888406", "bseCode" to "532508")))

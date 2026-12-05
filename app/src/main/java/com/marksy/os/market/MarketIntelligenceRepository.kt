@@ -14,15 +14,29 @@ import java.util.concurrent.ConcurrentHashMap
 /** Every Market screen reads through this repository, never `MarketApiClient` directly, so
  * "not configured" / network / server-error handling lives in one place. Separate from the
  * existing `MarketRepository` (Trading tab's ad-hoc `/dashboard/snapshot` client) by design. */
-class MarketIntelligenceRepository(private val client: MarketApiClient?) {
+class MarketIntelligenceRepository(private val client: MarketApiClient?, private val keepsLastGood: Boolean = false) {
     /** Last good overview, so coming back to Market shows it at once while a fresh one loads. */
     @Volatile var lastOverview: MarketSummaryDto? = null
         private set
+
+    /**
+     * The last good [key] value for the app's life, so a screen shows it at once and refreshes behind it (phone test 2026-12-05:
+     * Home, Trading and IPOs waited 4–8 s on every visit). Only the app's own repository keeps them; never while signed out.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> lastGood(key: String): T? = if (keepsLastGood && client != null) lastGoodCache[key] as? T else null
+
+    fun keepLastGood(key: String, value: Any) {
+        if (keepsLastGood && client != null) lastGoodCache[key] = value
+    }
 
     suspend fun overview(): MarketDataState<MarketSummaryDto> = fetch { it.marketSummary() }.also { if (it is MarketDataState.Loaded) lastOverview = it.value }
 
     suspend fun liveQuotes(symbols: List<String>? = null): MarketDataState<LiveQuotesResponseDto> =
         fetch { it.liveQuotes(symbols) }
+
+    /** Daily closes of "NIFTY 50", "BANK NIFTY" or "SENSEX" over 1M, 3M, 6M or 1Y. */
+    suspend fun indexHistory(name: String, range: String): MarketDataState<IndexHistoryDto> = fetch { it.indexHistory(name, range) }
 
     suspend fun instrument(symbol: String, includeCalls: Boolean = false): MarketDataState<InstrumentLifecycleDto> = fetch { it.instrument(symbol, includeCalls) }
 
@@ -255,5 +269,7 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
         private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
         private val dailyCache = ConcurrentHashMap<String, Any>()
         internal fun forgetDaily() = dailyCache.clear()
+        private val lastGoodCache = ConcurrentHashMap<String, Any>()
+        internal fun forgetLastGood() = lastGoodCache.clear()  // Clear All Data
     }
 }

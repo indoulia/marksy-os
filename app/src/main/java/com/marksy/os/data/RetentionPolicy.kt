@@ -1,5 +1,8 @@
 package com.marksy.os.data
 
+import com.marksy.os.data.local.NotificationEventEntity
+import com.marksy.os.gateway.CaptureGate
+
 /**
  * Local retention policy kept separate from WorkManager scheduling so the
  * lifecycle rules can be reasoned about and tested without Android runtime
@@ -31,6 +34,10 @@ object RetentionPolicy {
      */
     fun cutoffFor(isTrading: Boolean, nowMillis: Long): Long =
         if (isTrading) tradingCutoff(nowMillis) else nonTradingCutoff(nowMillis)
+
+    /** A trading row keeps [TRADING_DAYS] only as a tip: one Marksy took, or text that reads as a call; own orders and notices keep a week. */
+    fun isTip(event: NotificationEventEntity): Boolean =
+        event.marksyTipId != null || CaptureGate.looksLikeTip(event.sourcePackage, event.category, event.title, event.body)
 
     const val CAPTURE_DAYS = 7L
     const val ACCEPTED_CAPTURE_DAYS = 30L

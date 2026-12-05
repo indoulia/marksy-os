@@ -129,7 +129,7 @@ private fun buildSections(
     val out = LinkedHashMap<String, Sec>()
     fun add(s: Sec?) { s?.let { out[it.key] = it } }
 
-    val days = IpoLifecycle.subscriptionDays(ipo.subscription)
+    val days = IpoLifecycle.subscriptionDays(ipo.subscription, dates["open"], dates["close"], holidays)
     val overall = ipo.subscription?.latest?.get("OVERALL")?.times
     val live = stage == Lane.OPEN && days.lastOrNull()?.date == now.toLocalDate()
     val final = stage == Lane.ALLOTMENT || stage == Lane.LISTED
@@ -205,9 +205,11 @@ private fun buildSections(
 
     val raw = detail?.raw
     if (detail != null && raw != null) {
-        val fin = JSONObject().apply { listOf("fundamentals", "valuation", "peers").forEach { k -> raw.opt(k)?.takeIf { it != JSONObject.NULL }?.let { put(k, it) } } }
-        val finRows = IpoDetailFormatter.rows(fin)
-        if (finRows.isNotEmpty()) add(Sec("fin", "Financials and valuation", "From the prospectus") { finRows.forEach { DetailRow(it) } })
+        val fin = IpoDetailFormatter.financials(raw, size)
+        if (fin.rows.isNotEmpty() || fin.missing > 0) add(Sec("fin", "Financials and valuation", if (fin.rows.isEmpty()) "Not published yet" else "From the prospectus") {
+            fin.rows.forEach { DetailRow(it) }
+            if (fin.missing > 0) Legend("${fin.missing} figure${if (fin.missing == 1) "" else "s"} not published yet")
+        })
 
         val risks = raw.optJSONArray("risks") ?: JSONArray()
         val riskRows = IpoDetailFormatter.rows(JSONObject().put("risks", risks))
@@ -284,7 +286,7 @@ private fun HeroCard(ipo: IpoListItemDto, detail: IpoDetailDto?, lane: Lane?, da
     when (lane) {
         Lane.TODAY, Lane.OPEN -> {
             val left = close?.let { Duration.between(now, it) }?.takeIf { !it.isNegative }
-            val live = L.subscriptionDays(ipo.subscription).lastOrNull()?.date == now.toLocalDate()
+            val live = L.subscriptionDays(ipo.subscription, dates["open"], dates["close"], holidays).lastOrNull()?.date == now.toLocalDate()
             chip = if (lane == Lane.TODAY) "Closes today" else L.openDayText(dates["open"], dates["close"], now.toLocalDate(), holidays)?.let { "Open · $it" } ?: dates["close"]?.let { "Open till ${L.dm(it)}" } ?: "Open"
             big = if (lane == Lane.TODAY) left?.let { "${L.leftText(it)} left" } ?: "Closing" else dates["close"]?.let { "Closes ${L.day(it)}, 5 pm" } ?: "Open now"
             sub = if (lane == Lane.TODAY) "Bid, then approve the UPI mandate in your UPI app, by 5 pm today (the usual cutoff)."
@@ -427,7 +429,7 @@ private fun SubscriptionBody(days: List<IpoLifecycle.SubscriptionDay>, sme: Bool
     FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
         days.forEachIndexed { n, d ->
             val dow = MarksyFormat.weekday(d.date)
-            Pill("Day ${n + 1} · $dow ${d.date.dayOfMonth}${if (n == days.lastIndex && live) " · live" else ""}", selected = n == i) { pick = n }
+            Pill("Day ${d.day} · $dow ${d.date.dayOfMonth}${if (n == days.lastIndex && live) " · live" else ""}", selected = n == i) { pick = n }
         }
     }
     val values = days[i].values
@@ -442,7 +444,7 @@ private fun SubscriptionBody(days: List<IpoLifecycle.SubscriptionDay>, sme: Bool
     val asOf = when {
         i == days.lastIndex && live -> "live, updated ${IpoLifecycle.asOfLabel(days[i].observedAt, now) ?: "today"}"
         i == days.lastIndex && final -> "final"
-        else -> "end of day ${i + 1}"
+        else -> "end of day ${days[i].day}"
     }
     Legend("1x = fully subscribed · $asOf${if ("NII" in values) " · small/big HNI split not available" else ""}")
 }

@@ -4,6 +4,7 @@ import com.marksy.os.MarksyFormat
 import com.marksy.os.market.ActivePredictionDto
 import com.marksy.os.market.AgainstIndexCopy
 import com.marksy.os.market.EntityScorecardDto
+import com.marksy.os.market.IndexHistoryDto
 import com.marksy.os.market.LedgerCalls
 import com.marksy.os.market.LedgerTipDto
 import com.marksy.os.market.MarketDataState
@@ -14,6 +15,7 @@ import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
 import com.marksy.os.market.StrategyDto
 import com.marksy.os.portfolio.HoldingsSnapshot
+import com.marksy.os.ui.Nifty50
 import com.marksy.os.ui.TipTrack
 import com.marksy.os.ui.TrackTone
 import com.marksy.os.ui.TradingSetupsFilter
@@ -21,10 +23,16 @@ import com.marksy.os.ui.TradingTipsFilter
 import com.marksy.os.ui.map
 import com.marksy.os.ui.predictionEngineCard
 import java.math.BigDecimal
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
 
@@ -88,7 +96,12 @@ object TradingAsk {
     const val NO_ADVICE = "I don't give buy or sell advice or predictions."
     private const val HELP = "Tap a question, or name a stock, source or strategy. $NO_ADVICE"
     const val HOLDINGS_PROMPT = "How are my Upstox holdings?"
+    private const val MARKET_TODAY = "How is the market today?"
+    private const val UNREAD_DATE = "I couldn't read that date. Try \"since 1 Nov\"."
     private const val MAX_ROWS = 5
+    // Gainers, then losers.
+    private const val MOVERS = 3
+    private val NIFTY50: Set<String> = Nifty50.SYMBOLS.toSet()
     private const val TRUST_MAX = 100.0
     // Same cap as Trading's lists.
     private const val MAX_PAGES = 20
@@ -129,7 +142,7 @@ object TradingAsk {
             has(t, "holding", "holdings", "portfolio", "my stocks", "my shares", "upstox") -> Kind.HOLDINGS
             has(t, "setup", "setups", "opportunity", "opportunities", "marksy picks", "marksy's picks", "marksy's tips", "marksy's calls") -> Kind.SETUPS
             has(t, "strategy", "strategies") && (subject == null || has(subject, "strategy", "strategies")) -> Kind.STRATEGIES
-            has(t, "tip", "tips") && has(t, "today", "came in", "new", "latest") -> Kind.TIPS_TODAY
+            has(t, "tip", "tips") && (has(t, "today", "came in", "new", "latest") || has(t, *PERIOD_WORDS)) -> Kind.TIPS_TODAY
             has(t, "trust most", "most trust", "trust the most", "most trusted", "best source", "best sources", "top source", "which source", "which sources",
                 "best channel", "which channel", "most reliable") -> Kind.BEST_SOURCE
             has(t, "open tips", "open tip", "my tips", "my open", "active tips", "tips open", "tips are open", "open trades") -> Kind.OPEN_TIPS
@@ -166,10 +179,10 @@ object TradingAsk {
             Kind.ADVICE -> Answer("$NO_ADVICE I can tell you what Marksy has measured: your open tips, Marksy's setups, a source's record or the tips on a stock.")
             Kind.UNKNOWN -> Answer(FALLBACK)
             Kind.SETUPS -> setups(data.repo)
-            Kind.TIPS_TODAY -> tipsToday(data.repo, today)
+            Kind.TIPS_TODAY -> tipsToday(data.repo, today, window(question, today))
             Kind.OPEN_TIPS -> openTips(data.repo)
             Kind.BEST_SOURCE -> bestSource(data.repo)
-            Kind.MARKET -> market(data.repo)
+            Kind.MARKET -> market(data.repo, question, today)
             Kind.PRACTICE -> practice(data.repo)
             // Holdings stay on the phone: this answer never calls the Marksy backend.
             Kind.HOLDINGS -> holdings(data.holdings())
@@ -190,13 +203,19 @@ object TradingAsk {
         return Answer("Marksy has ${count(setups.size, "setup")} waiting to buy.", setups.take(MAX_ROWS).map(::setupRow), shown("From Marksy's setups in Trading", setups.size), link, trust)
     }
 
-    private suspend fun tipsToday(repo: MarketIntelligenceRepository, today: LocalDate): Answer {
+    private suspend fun tipsToday(repo: MarketIntelligenceRepository, today: LocalDate, w: Window?): Answer {
+        if (w?.unread == true) return Answer(UNREAD_DATE)
+        val from = w?.from ?: today
+        val label = w?.label ?: "today"
         val active = myTips(repo, "ACTIVE").let { s -> s.orNull() ?: return missing(s, "your tips") }
         val closed = myTips(repo, "CLOSED").let { s -> s.orNull() ?: return missing(s, "your tips") }
-        val tips = (active + closed).map { it.tip }.filter { LedgerCalls.listed(it) && seenOn(it) == today }.distinctBy { it.tipId }.sortedByDescending { it.firstSeenAt }
-        val basis = "Based on your tip record · Today"
-        if (tips.isEmpty()) return Answer("No tips came in today.", basis = basis)
-        return Answer("${count(tips.size, "tip")} came in today.", tips.take(MAX_ROWS).map(::tipRow), basis, Link("Open Trading", Open.Trading(TradingTipsFilter)))
+        val until = w?.until
+        val tips = (active + closed).map { it.tip }
+            .filter { t -> LedgerCalls.listed(t) && seenOn(t)?.let { d -> d >= from && d <= today && (until == null || d < until) } == true }
+            .distinctBy { it.tipId }.sortedByDescending { it.firstSeenAt }
+        val basis = "Based on your tip record · ${label.replaceFirstChar { it.titlecase(Locale.ROOT) }}"
+        if (tips.isEmpty()) return Answer("No tips came in $label.", basis = basis)
+        return Answer("${count(tips.size, "tip")} came in $label.", tips.take(MAX_ROWS).map(::tipRow), shown(basis, tips.size), Link("Open Trading", Open.Trading(TradingTipsFilter)))
     }
 
     private suspend fun openTips(repo: MarketIntelligenceRepository): Answer {
@@ -238,23 +257,147 @@ object TradingAsk {
         )
     }
 
-    private suspend fun market(repo: MarketIntelligenceRepository): Answer {
+    // Phone 2026-12-05: a question's period and index are honoured; "this week" was answered with the day's change.
+    private suspend fun market(repo: MarketIntelligenceRepository, question: String, today: LocalDate): Answer {
+        val index = indexIn(normalize(question))
+        val w = window(question, today) ?: return marketToday(repo, index, today)
+        if (w.unread) return Answer(UNREAD_DATE)
+        return marketOver(repo, index ?: Index.NIFTY50, w, today)
+    }
+
+    private suspend fun marketToday(repo: MarketIntelligenceRepository, index: Index?, today: LocalDate): Answer {
         val s = repo.overview().let { st -> st.orNull() ?: return missing(st, "Marksy's market summary") }
         if (s.indexes.isEmpty() && s.topGainers.isEmpty() && s.topLosers.isEmpty()) return Answer("Marksy's market summary has no figures right now.")
-        val lead = s.indexes.firstOrNull()
+        val lead = index?.let { i -> s.indexes.firstOrNull { i.names(it.name) } } ?: s.indexes.firstOrNull()
+        val name = index?.takeIf { i -> lead != null && i.names(lead.name) }?.label ?: lead?.name
+        val session = sessionOf(s.asOf)
         val text = when {
-            lead == null -> "Today's biggest movers."
-            tone(lead.changePct) == TrackTone.NEUTRAL -> "${lead.name} is unchanged."
-            else -> "${lead.name} is ${if (lead.changePct > 0) "up" else "down"} ${MarksyFormat.percent(abs(lead.changePct), signed = false)}."
+            lead == null -> "Today's biggest Nifty 50 movers."
+            session != null && session != today -> "$name ${moved(lead.changePct)} on ${MarksyFormat.day(session)}."
+            tone(lead.changePct) == TrackTone.NEUTRAL -> "$name is unchanged."
+            else -> "$name is ${if (lead.changePct > 0) "up" else "down"} ${MarksyFormat.percent(abs(lead.changePct), signed = false)}."
         }
-        val indexes = s.indexes.take(3).map { Metric("${it.name} ${MarksyFormat.number(it.value)}", MarksyFormat.percent(it.changePct), tone(it.changePct), up(it.changePct)) }
+        val indexes = (listOfNotNull(lead) + s.indexes.filter { it !== lead }).take(3)
+            .map { Metric("${it.name} ${MarksyFormat.number(it.value)}", MarksyFormat.percent(it.changePct), tone(it.changePct), up(it.changePct)) }
         val sectors = (s.sectorLeaders.take(2) + s.sectorLaggards.take(2)).map { Bar(it.sector, it.averageChangePct, MarksyFormat.percent(it.averageChangePct), tone(it.averageChangePct)) }
-        val rows = (s.topGainers.take(3) + s.topLosers.take(3)).map { m ->
-            Row(m.symbol, open = Open.Stock(m.symbol), value = MarksyFormat.percent(m.changePercent), tone = tone(m.changePercent),
-                by = listOfNotNull(m.name.takeIf { it.isNotBlank() && it != m.symbol }, m.price?.let(MarksyFormat::rupees)).joinToString(" · "))
+        // Nifty 50 stocks only, as Market's movers: the whole-market list led with penny stocks.
+        val movers = nifty50Movers(repo) ?: (s.topGainers.take(MOVERS) + s.topLosers.take(MOVERS))
+            .filter { it.symbol in NIFTY50 }.map { Mover(it.symbol, it.name, it.price, it.changePercent) }
+        val rows = movers.map { m ->
+            Row(m.symbol, open = Open.Stock(m.symbol), value = MarksyFormat.percent(m.change), tone = tone(m.change),
+                by = listOfNotNull(m.name?.takeIf { it.isNotBlank() && it != m.symbol }, m.price?.let(MarksyFormat::rupees)).joinToString(" · "))
         }
-        return Answer(text, rows, "Marksy's market summary · as of ${asOf(s.asOf)}", Link("Open Market", Open.Market), indexes, sectors)
+        val basis = listOfNotNull("Marksy's market summary", asOf(s.asOf), "movers from the Nifty 50".takeIf { rows.isNotEmpty() }).joinToString(" · ")
+        return Answer(text, rows, basis, Link("Open Market", Open.Market), indexes, sectors)
     }
+
+    private class Mover(val symbol: String, val name: String?, val price: Double?, val change: Double)
+
+    private suspend fun nifty50Movers(repo: MarketIntelligenceRepository): List<Mover>? {
+        val ranked = repo.liveQuotes(Nifty50.SYMBOLS).orNull()?.quotes.orEmpty()
+            .mapNotNull { q -> q.changePercent?.takeIf { q.symbol in NIFTY50 }?.let { Mover(q.symbol, q.name, q.price, it) } }
+            .distinctBy { it.symbol }.sortedByDescending { it.change }
+        if (ranked.size < 2 * MOVERS) return null
+        return ranked.take(MOVERS) + ranked.takeLast(MOVERS).reversed()
+    }
+
+    private suspend fun marketOver(repo: MarketIntelligenceRepository, lead: Index, w: Window, today: LocalDate): Answer {
+        val from = w.from ?: return Answer(UNREAD_DATE)
+        val range = historyRange(from, today) ?: return Answer("Marksy's index history goes back about a year, so I can't measure ${w.label}.")
+        val closes = repo.indexHistory(lead.api, range).let { s -> s.orNull() ?: return missing(s, "Marksy's index history") }.let(::closes)
+        val first = closes.firstOrNull() ?: return Answer("Marksy has no ${lead.label} history right now.")
+        if (first.first >= from) return Answer("Marksy's ${lead.label} history starts on ${MarksyFormat.day(first.first)}, so I can't measure ${w.label}.")
+        val m = move(closes, w) ?: return Answer("No session has closed ${w.label} yet.")
+        // The other indices over the very same closes, so the bars compare like with like.
+        val others = Index.entries.filter { it != lead }.mapNotNull { i ->
+            repo.indexHistory(i.api, range).orNull()?.let { move(closes(it), w) }?.takeIf { it.from == m.from && it.to == m.to }?.let { i to it }
+        }
+        val bars = (listOf(lead to m) + others).takeIf { it.size > 1 }?.map { (i, mv) -> Bar(i.label, mv.pct, MarksyFormat.percent(mv.pct), tone(mv.pct)) }.orEmpty()
+        return Answer(
+            "${lead.label} ${moved(m.pct)} ${w.label}.", basis = "Index daily closes · ${MarksyFormat.day(m.from)} to ${MarksyFormat.day(m.to)}",
+            link = Link("Open Market", Open.Market), metrics = listOf(Metric("${lead.label} ${MarksyFormat.number(m.close)}", MarksyFormat.percent(m.pct), tone(m.pct), up(m.pct))),
+            bars = bars, followUps = listOf(MARKET_TODAY)
+        )
+    }
+
+    /** [from] is the close the move starts from (the last before the period), [to] the last close in it. */
+    private class Move(val from: LocalDate, val to: LocalDate, val close: Double, val pct: Double)
+
+    private fun move(closes: List<Pair<LocalDate, Double>>, w: Window): Move? {
+        val start = w.from ?: return null
+        val base = closes.lastOrNull { it.first < start } ?: return null
+        val end = closes.lastOrNull { (d, _) -> w.until == null || d < w.until }?.takeIf { it.first >= start } ?: return null
+        return Move(base.first, end.first, end.second, (end.second / base.second - 1) * 100)
+    }
+
+    private fun closes(h: IndexHistoryDto): List<Pair<LocalDate, Double>> =
+        h.points.mapNotNull { p -> sessionDay(p.date)?.let { it to p.close } }.filter { it.second > 0 }.sortedBy { it.first }
+
+    // Sessions each range holds (marksy-api INDEX_HISTORY_RANGES); the smallest that reaches the close before [from].
+    private val RANGES = listOf("1M" to 22, "3M" to 66, "6M" to 132, "1Y" to 264)
+
+    private fun historyRange(from: LocalDate, today: LocalDate): String? {
+        val sessions = ChronoUnit.DAYS.between(from, today) * 5 / 7 + 8
+        return RANGES.firstOrNull { it.second >= sessions }?.first
+    }
+
+    private fun moved(pct: Double): String = when (tone(pct)) {
+        TrackTone.POSITIVE -> "rose ${MarksyFormat.percent(pct, signed = false)}"
+        TrackTone.NEGATIVE -> "fell ${MarksyFormat.percent(abs(pct), signed = false)}"
+        else -> "was flat"
+    }
+
+    private enum class Index(val api: String, val label: String, private val keys: Set<String>) {
+        NIFTY50("NIFTY 50", "Nifty 50", setOf("NIFTY50", "NIFTY")),
+        BANKNIFTY("BANK NIFTY", "Bank Nifty", setOf("BANKNIFTY", "NIFTYBANK")),
+        SENSEX("SENSEX", "Sensex", setOf("SENSEX", "BSESENSEX"));
+
+        fun names(name: String) = name.uppercase(Locale.ROOT).replace(" ", "") in keys
+    }
+
+    private fun indexIn(t: String): Index? = when {
+        has(t, "bank nifty", "banknifty", "nifty bank") -> Index.BANKNIFTY
+        has(t, "sensex") -> Index.SENSEX
+        has(t, "nifty", "nifty50") -> Index.NIFTY50
+        else -> null
+    }
+
+    // ---------------------------------------------------------------- periods
+
+    /** The days a question names: from [from] up to, not including, [until]; [unread] when "since" names no date Ask can read. */
+    internal data class Window(val label: String, val from: LocalDate?, val until: LocalDate? = null, val unread: Boolean = false)
+
+    private val PERIOD_WORDS = arrayOf("since", "week", "weekly", "month", "monthly")
+    private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private val ISO_DAY = Regex("\\bsince (\\d{4})-(\\d{1,2})-(\\d{1,2})\\b")
+    private val DAY_MONTH = Regex("\\bsince (\\d{1,2})(?:st|nd|rd|th)? ([a-z]{3,9})(?: (\\d{4}))?\\b")
+    private val MONTH_DAY = Regex("\\bsince ([a-z]{3,9}) (\\d{1,2})(?:st|nd|rd|th)?(?: (\\d{4}))?\\b")
+    private val SINCE_WEEKDAY = Regex("\\bsince (monday|tuesday|wednesday|thursday|friday)\\b")
+
+    /** Null when the question names no period, which means today. */
+    internal fun window(question: String, today: LocalDate): Window? {
+        val t = normalize(question)
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val first = today.withDayOfMonth(1)
+        return when {
+            has(t, "since") -> since(t, today)?.takeIf { it <= today }?.let { Window("since ${MarksyFormat.day(it)}", it) } ?: Window("", null, unread = true)
+            has(t, "last week", "previous week") -> Window("last week", monday.minusWeeks(1), monday)
+            has(t, "this week", "the week", "week", "weekly") -> Window("this week", monday)
+            has(t, "last month", "previous month") -> Window("last month", first.minusMonths(1), first)
+            has(t, "this month", "the month", "month", "monthly") -> Window("this month", first)
+            else -> null
+        }
+    }
+
+    private fun since(t: String, today: LocalDate): LocalDate? = runCatching {
+        ISO_DAY.find(t)?.destructured?.let { (y, m, d) -> return@runCatching LocalDate.of(y.toInt(), m.toInt(), d.toInt()) }
+        SINCE_WEEKDAY.find(t)?.let { return@runCatching today.with(TemporalAdjusters.previousOrSame(DayOfWeek.valueOf(it.groupValues[1].uppercase(Locale.ROOT)))) }
+        val (d, m, y) = DAY_MONTH.find(t)?.destructured?.let { (d, m, y) -> Triple(d, m, y) }
+            ?: MONTH_DAY.find(t)?.destructured?.let { (m, d, y) -> Triple(d, m, y) } ?: return@runCatching null
+        val month = MONTHS.indexOfFirst { m.startsWith(it) }.takeIf { it >= 0 }?.plus(1) ?: return@runCatching null
+        if (y.isNotEmpty()) LocalDate.of(y.toInt(), month, d.toInt())
+        else LocalDate.of(today.year, month, d.toInt()).let { if (it > today) it.minusYears(1) else it }
+    }.getOrNull()
 
     private suspend fun practice(repo: MarketIntelligenceRepository): Answer {
         val a = repo.practiceAccount().let { s -> s.orNull() ?: return missing(s, "your practice portfolio") }
@@ -463,8 +606,17 @@ object TradingAsk {
 
     private fun day(iso: String): String = runCatching { MarksyFormat.day(LocalDate.parse(iso)) }.getOrDefault(iso)
 
-    private fun asOf(iso: String): String = runCatching { MarksyFormat.dayTime(OffsetDateTime.parse(iso).atZoneSameInstant(IST)) }
-        .recoverCatching { MarksyFormat.day(LocalDate.parse(iso)) }.getOrDefault(iso)
+    // Marksy anchors a session's figures at midnight IST of its day (EPIC-335): that names the session, not a time of 00:00.
+    private fun sessionOf(iso: String): LocalDate? =
+        runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(IST).takeIf { it.toLocalTime() == LocalTime.MIDNIGHT }?.toLocalDate() }.getOrNull()
+            ?: runCatching { LocalDate.parse(iso) }.getOrNull()
+
+    private fun asOf(iso: String): String = sessionOf(iso)?.let { "${MarksyFormat.day(it)} session" }
+        ?: runCatching { "as of " + MarksyFormat.dayTime(OffsetDateTime.parse(iso).atZoneSameInstant(IST)) }.getOrDefault(iso)
+
+    private fun sessionDay(iso: String): LocalDate? = runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(IST).toLocalDate() }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(iso).atOffset(ZoneOffset.UTC).atZoneSameInstant(IST).toLocalDate() }.getOrNull()
+        ?: runCatching { LocalDate.parse(iso.take(10)) }.getOrNull()
 
     private fun count(n: Int, noun: String): String = "$n ${if (n == 1) noun else if (noun.endsWith("y") && !noun.endsWith("ay")) noun.dropLast(1) + "ies" else noun + "s"}"
 

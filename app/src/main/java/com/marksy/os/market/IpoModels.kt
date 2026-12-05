@@ -264,7 +264,7 @@ data class IpoDecisionContext(val context: String, val question: String?, val ve
             return IpoDecisionContext(
                 context = json.textOrNull("context") ?: "", question = json.textOrNull("question"), verdict = json.textOrNull("verdict") ?: "NO_DECISION",
                 confidence = IpoValueDto.parse(json.optJSONObject("confidence")).number(),
-                reason = first("supporting") ?: first("opposing") ?: first("uncertainties"), answeredBy = json.textOrNull("answeredBy")
+                reason = (first("supporting") ?: first("opposing") ?: first("uncertainties"))?.let(IpoDetailFormatter::prose), answeredBy = json.textOrNull("answeredBy")
             )
         }
     }
