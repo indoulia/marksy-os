@@ -88,10 +88,14 @@ internal fun ScorecardDetailContent(
     var allRecent by remember(source) { mutableStateOf(false) }
     val d = (state as? MarketDataState.Loaded)?.value
     val name = d?.card?.name ?: source.name
+    val via = d?.let { Follows.via(it) }
+    val notice = rememberNotice()
     Column(Modifier.fillMaxSize().background(MarksyTheme.Background)) {
         DetailHeader(
-            name, d?.let(ScorecardSources::kind), d?.let { Follows.isFollowing(followed, source.followKey, it.card.following) }, onBack, filter
-        ) { onToggleFollow(source.followKey, name, it) }
+            name, d?.let(ScorecardSources::kind), d?.let { Follows.isFollowing(followed, source.followKey, it.card.following, via) }, onBack, filter
+        ) { follow ->
+            if (d != null && Follows.throughChannel(followed, source.followKey, via)) notice(Follows.throughChannelText(name, d.card.channelName)) else onToggleFollow(source.followKey, name, follow)
+        }
         MarksyList(Modifier.weight(1f), bottom = bottomPadding) {
             when {
                 d != null -> {

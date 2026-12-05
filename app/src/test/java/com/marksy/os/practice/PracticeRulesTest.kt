@@ -163,6 +163,17 @@ class PracticeRulesTest {
         assertEquals("Charges ₹2", PracticeChargeCopy.total(BigDecimal("2.00")))
     }
 
+    @Test
+    fun wholeRupeePillsAddUpToTheTotalWithTheRoundingOnTheLargestPart() {
+        val parts = PracticeCostParts(mapOf("dpInr" to "15.40", "sttInr" to "10.40", "slippageInr" to "3.40").mapValues { BigDecimal(it.value) })
+        assertEquals(listOf("DP ₹16", "STT ₹10", "Price slip ₹3"), PracticeChargeCopy.pills(parts, paise = false, total = BigDecimal("29.20")))
+        assertEquals(listOf("DP ₹15", "STT ₹10", "Price slip ₹3"), PracticeChargeCopy.pills(parts, paise = false))
+        assertEquals(
+            listOf(BigDecimal("932"), BigDecimal("727"), BigDecimal("46")),
+            PracticeChargeCopy.wholeParts(listOf(BigDecimal("930.4"), BigDecimal("727.3"), BigDecimal("46.4")), BigDecimal("1705.0"))
+        )
+    }
+
     private val account = PracticeAccountDto(
         startingCash = BigDecimal("100000.00"), cash = BigDecimal("98972.69"), reservedCash = BigDecimal("0.00"), availableCash = BigDecimal("98972.69"),
         holdingsValue = BigDecimal("1040.00"), totalValue = BigDecimal("100012.69"), totalCostPaid = BigDecimal("2.31"), realisedPnl = BigDecimal("0.00"),

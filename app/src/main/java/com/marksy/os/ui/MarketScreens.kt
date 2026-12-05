@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +73,7 @@ internal fun SectorStrengthCard(data: SectorStrengthDto) {
                 key(b.row.name) { SectorRow(b, open == b.row.name) { open = if (open == b.row.name) null else b.row.name } }
             }
         }
-        data.benchmark?.let { PeriodStrip(it, it.name) }
+        data.benchmark?.let { PeriodStrip(it, SectorBoard.benchmarkLabel(it.name)) }
     }
 }
 
@@ -110,7 +111,7 @@ private fun PeriodStrip(row: SectorStrengthRowDto, label: String? = null) {
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)
     ) {
-        label?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) }
+        label?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)) }
         periods.forEach { (p, v) ->
             val tone = when (SectorBoard.tone(v)) { TrackTone.POSITIVE -> MarksySource.TRADING; TrackTone.NEGATIVE -> MarksySource.URGENT; else -> MarksySource.OTHER }
             MarksyBadge(SectorBoard.badge(p, v), tone.accent, tone.background)
@@ -213,7 +214,8 @@ private fun ScreenMatches(id: String, onOpenStock: (String) -> Unit) {
                 .padding(horizontal = MarksySpace.ListGap, vertical = MarksySpace.Tight)
         ) {
             val matches = s.value.matches
-            matches.take(ScreenBoard.SHOWN).forEachIndexed { i, m ->
+            var all by rememberSaveable(id) { mutableStateOf(false) }
+            matches.take(ScreenBoard.shown(matches.size, all)).forEachIndexed { i, m ->
                 if (i > 0) MarksyDivider()
                 Row(
                     Modifier.marksyRow(onClick = { onOpenStock(m.symbol) }, onClickLabel = "Open ${m.symbol}"),
@@ -227,7 +229,15 @@ private fun ScreenMatches(id: String, onOpenStock: (String) -> Unit) {
                     )
                 }
             }
-            Text(ScreenBoard.shownLine(matches.size), color = MarksyTheme.TextMuted, style = MarksyType.Caption, modifier = Modifier.padding(vertical = MarksySpace.Tight))
+            Row(Modifier.fillMaxWidth().padding(vertical = MarksySpace.Tight), verticalAlignment = Alignment.CenterVertically) {
+                Text(ScreenBoard.shownLine(matches.size, all), color = MarksyTheme.TextMuted, style = MarksyType.Caption, modifier = Modifier.weight(1f))
+                ScreenBoard.toggle(matches.size, all)?.let { label ->
+                    Text(
+                        label, color = MarksyTheme.PrimaryEmerald, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.clip(MarksyShape.Chip).clickable(role = Role.Button) { all = !all }.padding(vertical = MarksySpace.Tight)
+                    )
+                }
+            }
         }
         else -> Unit
     }

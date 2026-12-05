@@ -503,6 +503,10 @@ private fun SixDayStrip(changes: List<Double>) {
 @Composable
 private fun WatchRow(row: WatchlistItemEntity, quote: com.marksy.os.upstox.UpstoxLtp?, signal: WatchSignal?, closes: List<DailyClose>?, onTrade: (TradeIntent) -> Unit, onClick: () -> Unit) {
     MarksyRowCard(onClick = onClick) {
+        val headline = WatchlistSince.headline(
+            quote?.lastPrice, quote?.changePct, quote?.tradeTime?.let { Instant.ofEpochMilli(it).atZone(IST).toLocalDate() }, closes,
+            com.marksy.os.upstox.UpstoxFeed.isMarketOpen()
+        )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(row.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold)
@@ -510,15 +514,15 @@ private fun WatchRow(row: WatchlistItemEntity, quote: com.marksy.os.upstox.Upsto
                 if (signal != null) Text(signal.text, color = trackColor(signal.tone), style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else row.name?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            if (quote != null) Column(horizontalAlignment = Alignment.End) {
-                Text(com.marksy.os.MarksyFormat.rupees(quote.lastPrice), color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold)
-                quote.changePct?.let { pct ->
+            if (quote != null && headline != null) Column(horizontalAlignment = Alignment.End) {
+                Text(com.marksy.os.MarksyFormat.rupees(headline.first), color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold)
+                headline.second?.let { pct ->
                     Text(com.marksy.os.MarksyFormat.percent(pct), color = if (pct < 0) MarksyTheme.Negative else MarksyTheme.Positive, style = MarksyType.Meta, fontWeight = FontWeight.SemiBold)
                 }
             }
             signal?.trade?.let { t -> MarksyButton(if (t.side == TradeSide.SELL) "Sell" else "Buy", { onTrade(t) }, Modifier.padding(start = MarksySpace.Gap)) }
         }
-        SinceAddedLine(row, quote?.lastPrice ?: closes?.lastOrNull()?.close)
+        SinceAddedLine(row, headline?.first ?: closes?.lastOrNull()?.close)
         closes?.let { SixDayStrip(remember(it) { WatchlistSince.strip(it) }) }
     }
 }

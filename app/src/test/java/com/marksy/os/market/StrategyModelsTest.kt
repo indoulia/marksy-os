@@ -64,6 +64,12 @@ class StrategyModelsTest {
     }
 
     @Test
+    fun rupeesInHowItTradesReadAsTheRupeeSign() {
+        val d = StrategyDetailDto.parse(item().put("howItTrades", JSONObject("""{"position": "Rs 5,000 a name", "universe": "Rs. 100 Cr+ names"}""")))
+        assertEquals(listOf("From" to "₹100 Cr+ names", "Size" to "₹5,000 a name"), d.howItTrades)
+    }
+
+    @Test
     fun aFollowKeepsEveryRupeeExactly() {
         val f = PracticeFollowDto.parse(JSONObject(
             """{"followId": "7", "versionId": 1, "label": "Day Fade Picks · v1", "amount": "25000.00", "firstSession": "2026-12-08",

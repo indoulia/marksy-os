@@ -61,8 +61,11 @@ data class StrategyDetailDto(val strategy: StrategyDto, val howItTrades: List<Pa
                     p.optJSONArray("items").objects().mapNotNull { i -> i.textOrNull("symbol")?.let { StrategyPickDto(it, i.textOrNull("side") ?: "") } }
                 )
             }
-            return StrategyDetailDto(StrategyDto.parse(json), HOW.mapNotNull { (k, label) -> how?.textOrNull(k)?.let { label to it } }, picks)
+            return StrategyDetailDto(StrategyDto.parse(json), HOW.mapNotNull { (k, label) -> how?.textOrNull(k)?.let { label to it.replace(RS, "₹") } }, picks)
         }
+
+        // The server writes "Rs 5,000 a name"; the app's money reads ₹5,000 everywhere.
+        private val RS = Regex("""\bRs\.?\s*(?=\d)""")
     }
 }
 

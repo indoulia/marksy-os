@@ -70,5 +70,21 @@ class UpstoxFundamentalsTest {
         assertEquals(.5, d.turnover, 1e-9)
         assertEquals(2.0, d.multiplier, 1e-9)
         assertEquals(.08, d.roe, 1e-9)
+        // Phone 2026-12-05: DuPont 8.80% beside the table's 8.69% with nothing saying why.
+        assertEquals("FY Mar 2025 · year-end equity · table ROE 7.50% is Upstox's own · sector ROE 12.00%", UpstoxFundamentals.dupontNote(d, 7.5, 12.0))
+        assertEquals("FY Mar 2025 · year-end equity", UpstoxFundamentals.dupontNote(d, 8.0, null))
+    }
+
+    // Phone 2026-12-05: CUPID's bonus read "₹0.00".
+    @Test fun aBonusOrSplitShowsItsRatioNotAZeroAmount() {
+        fun action(amount: Double?, ratio: String?) = CorporateAction("Bonus", "1 Dec 2025", amount, ratio, emptyList())
+        assertEquals("1:1", UpstoxFundamentals.actionValue(action(0.0, "1:1")))
+        assertEquals("₹5.50", UpstoxFundamentals.actionValue(action(5.5, null)))
+        assertNull(UpstoxFundamentals.actionValue(action(0.0, null)))
+    }
+
+    @Test fun theHeaderAndAboutShareOneSector() {
+        assertEquals("Energy", UpstoxFundamentals.sector("Energy", "Refineries"))
+        assertEquals("Refineries", UpstoxFundamentals.sector(" ", "Refineries"))
     }
 }

@@ -3,6 +3,7 @@ package com.marksy.os.market
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,5 +82,19 @@ class FollowModelsTest {
         assertTrue(Follows.isFollowing(null, FollowKey.channel(3), fallback = true))
         assertFalse(Follows.isFollowing(emptySet(), FollowKey.channel(3), fallback = true))
         assertTrue(Follows.isFollowing(setOf(FollowKey.channel(3)), FollowKey.channel(3), fallback = false))
+    }
+
+    // Phone 2026-12-05: the owner follows the Marksy channel, so both engines are followed through it, never "Follow".
+    @Test
+    fun aCallerOfAFollowedChannelIsFollowedThroughIt() {
+        val engine = EntityScorecardDto("caller", 1, "Rating engine", 13, "Marksy", ScorecardBodyDto.parse(JSONObject()), engine = true)
+        val via = Follows.via(engine)
+        assertEquals(FollowKey.channel(13), via)
+        assertNull(Follows.via(engine.copy(entity = "channel")))
+        assertTrue(Follows.isFollowing(setOf(FollowKey.channel(13)), Follows.key(engine), fallback = false, via = via))
+        assertTrue(Follows.throughChannel(setOf(FollowKey.channel(13)), Follows.key(engine), via))
+        assertFalse(Follows.throughChannel(setOf(FollowKey.channel(13), FollowKey.caller(1)), Follows.key(engine), via))
+        assertFalse(Follows.isFollowing(emptySet(), Follows.key(engine), fallback = false, via = via))
+        assertEquals("Following Marksy covers Rating engine. Unfollow Marksy to stop.", Follows.throughChannelText(engine))
     }
 }

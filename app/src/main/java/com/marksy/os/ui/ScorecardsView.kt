@@ -77,6 +77,7 @@ internal fun ScorecardsView(
     val followed by MarketIntelligenceRepository.followed.collectAsState()
     LaunchedEffect(Unit) { repository.follows() }
     val toggleFollow = rememberFollowToggle(repository)
+    val notice = rememberNotice()
 
     val source = trail.lastOrNull()
     if (source != null) {
@@ -147,14 +148,17 @@ internal fun ScorecardsView(
                         items(TrustModel.sorted(scored, sort), key = { "${it.entity}-${it.id}" }) { e ->
                             val key = "${e.entity}-${e.id}"
                             val follow = Follows.key(e)
+                            val via = Follows.via(e)
                             val isOpen = expanded == key
                             if (isOpen) LaunchedEffect(key) {
                                 if (key !in best) best[key] = (repository.scorecardDetail(ScorecardSource.of(e), filter) as? MarketDataState.Loaded)
                                     ?.value?.let { TrustModel.bestHorizon(it.byHorizon, e.body.trust.minimumCompleted) }
                             }
                             TrustRow(
-                                repository, filter, e, Follows.isFollowing(followed, follow, e.following), isOpen, best[key],
-                                onToggle = { expanded = if (isOpen) null else key }, onFollow = { toggleFollow(follow, e.name, it) }, onOpen = { open(e) }
+                                repository, filter, e, Follows.isFollowing(followed, follow, e.following, via), isOpen, best[key],
+                                onToggle = { expanded = if (isOpen) null else key },
+                                onFollow = { if (Follows.throughChannel(followed, follow, via)) notice(Follows.throughChannelText(e)) else toggleFollow(follow, e.name, it) },
+                                onOpen = { open(e) }
                             )
                         }
                         if (unscored.isNotEmpty()) {

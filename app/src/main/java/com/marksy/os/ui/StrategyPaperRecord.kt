@@ -38,19 +38,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import com.marksy.os.MarksyFormat
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.PaperCostPartsDto
 import com.marksy.os.market.PaperDayDetailDto
 import com.marksy.os.market.PaperDayDto
 import com.marksy.os.market.PaperPickDto
 import com.marksy.os.market.PaperRecordDto
+import com.marksy.os.market.StrategyPicksDto
+import java.time.LocalDate
 
 private val WEEKDAYS = listOf("MON", "TUE", "WED", "THU", "FRI")
 
 /** A strategy's paper record: Earned · Costs · Kept, count pills, the day calendar and where the costs went; tap a day for its trades. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PaperRecordCard(r: PaperRecordDto, onDay: (PaperDayDto) -> Unit) {
+internal fun PaperRecordCard(r: PaperRecordDto, onDay: (PaperDayDto) -> Unit, pending: LocalDate? = null, onPending: (LocalDate) -> Unit = {}) {
     var open by remember { mutableStateOf(false) }
     val s = r.summary
     MarksyCard {
@@ -61,7 +64,7 @@ internal fun PaperRecordCard(r: PaperRecordDto, onDay: (PaperDayDto) -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             PaperRecordView.pills(s).forEach { VerdictPill(it, small = true) }
         }
-        DayCalendar(remember(r.days) { PaperRecordView.months(r.days) }, onDay)
+        DayCalendar(remember(r.days, pending) { PaperRecordView.months(r.days, pending) }, onDay, onPending)
         CostsBlock(s.costInr, s.costParts)
         if (open) MarksyInfoNote(PaperRecordView.notes(r))
     }
@@ -79,11 +82,14 @@ internal fun MoneyStripView(m: MoneyStrip) {
             Text(m.costs, color = MarksyTheme.Warning, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(m.kept, color = trackColor(m.keptTone), style = MarksyType.Small, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        m.keptShare?.let { share ->
+        // A loss gets a bar too (phone test 2026-12-05): the trading loss in red, then what costs added in amber.
+        val share = m.keptShare ?: m.lossShare
+        val first = if (m.keptShare != null) MarksyTheme.Positive else MarksyTheme.Negative
+        if (share != null) {
             Canvas(Modifier.fillMaxWidth().height(MarksySize.Bar).clip(CircleShape).background(MarksyTheme.SurfaceHigh)) {
-                val kept = size.width * share
-                drawRect(MarksyTheme.Positive, size = Size(kept, size.height))
-                drawRect(MarksyTheme.Warning, Offset(kept, 0f), Size(size.width - kept, size.height))
+                val lead = size.width * share
+                drawRect(first, size = Size(lead, size.height))
+                drawRect(MarksyTheme.Warning, Offset(lead, 0f), Size(size.width - lead, size.height))
             }
         }
     }
@@ -93,7 +99,7 @@ internal fun MoneyStripView(m: MoneyStrip) {
 @Composable
 private fun CostsBlock(cost: Double?, parts: PaperCostPartsDto?) {
     val caption = PaperRecordView.costsCaption(cost, parts != null) ?: return
-    CostPills(caption, PaperRecordView.costParts(parts))
+    CostPills(caption, PaperRecordView.costParts(parts, cost))
 }
 
 /** A costs caption over its parts as amber pills. */
@@ -110,7 +116,7 @@ internal fun CostPills(caption: String?, pills: List<String>) {
 
 /** One month of weekdays, latest month first shown; a settled day is tinted by its kept result. */
 @Composable
-private fun DayCalendar(months: List<PaperMonth>, onDay: (PaperDayDto) -> Unit) {
+private fun DayCalendar(months: List<PaperMonth>, onDay: (PaperDayDto) -> Unit, onPending: (LocalDate) -> Unit) {
     if (months.isEmpty()) return
     var index by remember(months) { mutableIntStateOf(months.lastIndex) }
     val m = months[index.coerceIn(months.indices)]
@@ -127,18 +133,30 @@ private fun DayCalendar(months: List<PaperMonth>, onDay: (PaperDayDto) -> Unit) 
         }
         m.weeks.forEach { week ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
-                week.forEach { cell -> DayCell(cell, Modifier.weight(1f), onDay) }
+                week.forEach { cell -> DayCell(cell, Modifier.weight(1f), onDay, onPending) }
             }
         }
     }
 }
 
 @Composable
-private fun DayCell(cell: PaperCell, modifier: Modifier, onDay: (PaperDayDto) -> Unit) {
+private fun DayCell(cell: PaperCell, modifier: Modifier, onDay: (PaperDayDto) -> Unit, onPending: (LocalDate) -> Unit) {
     val base = modifier.heightIn(min = MarksySize.DayCell).clip(MarksyShape.Chip)
     val inner = Modifier.padding(horizontal = MarksySpace.Tight, vertical = MarksySpace.Hair)
     when (cell) {
         PaperCell.Blank -> Spacer(modifier)
+        // Phone test 2026-12-05: a started session showed as a blank cell until it settled.
+        is PaperCell.Pending -> {
+            val description = PaperRecordView.pendingDescription(cell.date)
+            Column(
+                base.background(MarksyTheme.BadgeImportantBg).clickable(role = Role.Button, onClickLabel = "Show the day's picks") { onPending(cell.date) }
+                    .semantics { contentDescription = description }.then(inner)
+            ) {
+                Text(cell.date.dayOfMonth.toString(), color = MarksyTheme.TextSecondary, style = MarksyType.PriceLabel, maxLines = 1)
+                Text("Pending", color = MarksyTheme.Warning, style = MarksyType.Caption, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                Text(PaperRecordView.pendingCell(cell.date), color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1, softWrap = false)
+            }
+        }
         is PaperCell.Quiet -> Column(base.background(MarksyTheme.SurfaceRaised).clearAndSetSemantics {}.then(inner)) {
             Text(cell.date.dayOfMonth.toString(), color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1)
         }
@@ -178,6 +196,8 @@ internal fun PaperDaySheetContent(day: PaperDayDto, detail: MarketDataState<Pape
             VerdictPill(PaperRecordView.dayKept(day))
             MarksyInfoButton(open, { open = !open }, "this day")
         }
+        // Phone test 2026-12-05: the note opened below twenty trades, out of sight of the ⓘ.
+        if (open) MarksyInfoNote(PaperRecordView.dayNotes)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             PaperRecordView.dayPills(day, picks).forEach { VerdictPill(it, small = true) }
         }
@@ -191,7 +211,29 @@ internal fun PaperDaySheetContent(day: PaperDayDto, detail: MarketDataState<Pape
                 else -> Text("This day's trades aren't available right now.", color = MarksyTheme.TextMuted, style = MarksyType.Small)
             }
         }
-        if (open) MarksyInfoNote(PaperRecordView.dayNotes)
+    }
+}
+
+/** A started session's sheet: when it settles, then the picks it holds. */
+@Composable
+internal fun PendingDaySheetContent(day: LocalDate, picks: StrategyPicksDto?) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = MarksySpace.Gutter).padding(bottom = MarksySpace.Gutter),
+        verticalArrangement = Arrangement.spacedBy(MarksySpace.CardPadding)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            Text(MarksyFormat.weekdayDay(day), color = MarksyTheme.TextPrimary, style = MarksyType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            VerdictPill(PaperRecordView.pendingPill(day))
+        }
+        val items = picks?.items.orEmpty()
+        Text(PaperRecordView.pendingPicksCaption(items.size), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1)
+        items.forEach { p ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                val short = p.side == "SHORT"
+                MarksyBadge(p.side, if (short) MarksyTheme.Negative else MarksyTheme.Positive, if (short) MarksyTheme.BadgeUrgentBg else MarksyTheme.BadgeTradingBg)
+            }
+        }
     }
 }
 

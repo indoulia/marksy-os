@@ -59,9 +59,6 @@ import com.marksy.os.practice.PracticeChargeCopy
 import com.marksy.os.practice.PracticeCompareStore
 import com.marksy.os.practice.TradingModeStore
 
-// Strategies warm, tip sources cool; you blue and the market grey, as on the board.
-private val STRATEGY_COLORS = listOf(MarksyTheme.OrangeDelivery, MarksyTheme.YellowImportant, MarksyTheme.SecondaryCyan)
-private val SOURCE_COLORS = listOf(MarksyTheme.PurpleWork, MarksyTheme.EmailBlue)
 private const val EARLY_ALPHA = 0.45f
 
 internal enum class CompareMenu { AMOUNT, PERIOD }
@@ -93,8 +90,10 @@ internal class YouVsMarksyState(private val store: PracticeCompareStore) {
 internal fun rememberYouVsMarksy(repository: MarketIntelligenceRepository, version: Int): YouVsMarksyState {
     val context = LocalContext.current.applicationContext
     val state = remember { YouVsMarksyState(PracticeCompareStore(context.getSharedPreferences(TradingModeStore.NAME, Context.MODE_PRIVATE))) }
-    LaunchedEffect(repository, version, state.amount, state.period) {
-        val load = YouVsMarksyView.reload(state.data, repository.practiceCompare(state.amount, state.period))
+    val kinds = YouVsMarksyView.requestKinds(state.filter)
+    LaunchedEffect(repository, version, state.amount, state.period, kinds) {
+        if (kinds.isEmpty()) return@LaunchedEffect
+        val load = YouVsMarksyView.reload(state.data, repository.practiceCompare(state.amount, state.period, kinds))
         state.data = load.data
         state.failed = load.failed
     }
@@ -108,7 +107,7 @@ internal fun YouVsMarksyCard(state: YouVsMarksyState, rates: PracticeChargeRates
     val data = state.data ?: return
     val shown = remember(data, state.filter) { YouVsMarksyView.shown(data.lines, state.filter) }
     val chart = remember(shown) { YouVsMarksyView.chart(shown.lines) }
-    val colors = remember(data) { lineColors(data.lines) }
+    val colors = remember(data) { YouVsMarksyView.lineColors(data.lines) }
     MarksyCard {
         MarksyInfoCaption(YouVsMarksyView.caption(data.amount), state.info, { state.info = !state.info })
         if (state.info) MarksyInfoNote(YouVsMarksyView.notes(rates))
@@ -142,7 +141,8 @@ internal fun YouVsMarksyCard(state: YouVsMarksyState, rates: PracticeChargeRates
         }
     }
     if (state.sheet) MarksyBottomSheet(onDismissRequest = { state.sheet = false }) {
-        FilterSheet(state, YouVsMarksyView.KINDS.filter { k -> data.lines.any { it.kind == k } })
+        // Every kind: the server leaves out the ones not asked for, so the answer can't say which exist.
+        FilterSheet(state, YouVsMarksyView.KINDS)
     }
 }
 
@@ -267,19 +267,6 @@ private fun FilterSheet(state: YouVsMarksyState, kinds: List<String>) {
         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             MarksyButton("Reset", { state.filter = CompareFilter() }, Modifier.weight(1f), style = MarksyButtonStyle.Outlined, enabled = f.dirty)
             MarksyButton("Done", { state.sheet = false }, Modifier.weight(1f))
-        }
-    }
-}
-
-private fun lineColors(lines: List<PracticeCompareLine>): Map<String, Color> {
-    var strategy = 0
-    var source = 0
-    return lines.associate { l ->
-        l.key to when (l.kind) {
-            PracticeCompareLine.YOU -> MarksyTheme.Info
-            PracticeCompareLine.STRATEGY -> STRATEGY_COLORS[strategy++ % STRATEGY_COLORS.size]
-            PracticeCompareLine.SOURCE -> SOURCE_COLORS[source++ % SOURCE_COLORS.size]
-            else -> MarksyTheme.TextSecondary
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.marksy.os.ui
 
+import androidx.compose.ui.graphics.Color
 import com.marksy.os.MarksyFormat
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.PracticeChargeRates
@@ -110,8 +111,25 @@ internal object YouVsMarksyView {
 
     fun caption(amount: Int): String = "YOU VS MARKSY · ${MarksyFormat.rupees(amount.toDouble(), 0)} · AFTER COSTS"
 
+    /** The kinds asked of the server, which starts "All" at the earliest one asked; style and 30+ days stay on the phone. */
+    fun requestKinds(f: CompareFilter): List<String> = KINDS.filter(f::shows)
+
+    /** Each line its own hue: you Info, the index grey, strategies then sources along one palette (phone test 2026-12-05). */
+    fun lineColors(lines: List<PracticeCompareLine>): Map<String, Color> {
+        var next = 0
+        return lines.associate { l ->
+            l.key to when (l.kind) {
+                PracticeCompareLine.YOU -> MarksyTheme.Info
+                PracticeCompareLine.NIFTY -> MarksyTheme.TextSecondary
+                else -> MarksyTheme.ChartLines[next++ % MarksyTheme.ChartLines.size]
+            }
+        }
+    }
+
     fun sub(l: PracticeCompareLine): String {
         val days = if (greyed(l)) "${l.days} of $EARLY_DAYS days" else "${l.days} ${if (l.days == 1) "day" else "days"}"
+        // Phone test 2026-12-05: Overview's Nifty is close to close; this one is a fund bought at the first day's open.
+        if (l.kind == PracticeCompareLine.NIFTY) return "$days · index fund" + (l.points.minOfOrNull { it.date }?.let { " from ${MarksyFormat.day(it)} open" } ?: "") + ", after its fee"
         return "$days · ${styleWords(l.tradeStyle)}"
     }
 
@@ -129,7 +147,7 @@ internal object YouVsMarksyView {
 
     fun costsCaption(l: PracticeCompareLine): String? = PaperRecordView.costsCaption(l.costInr.toDouble(), l.costParts != null)
 
-    fun costPills(l: PracticeCompareLine): List<String> = PracticeChargeCopy.pills(l.costParts, paise = false)
+    fun costPills(l: PracticeCompareLine): List<String> = PracticeChargeCopy.pills(l.costParts, paise = false, total = l.costInr)
 
     fun chart(lines: List<PracticeCompareLine>): CompareChart? {
         val dates = lines.flatMap { l -> l.points.map { it.date } }.distinct().sorted()

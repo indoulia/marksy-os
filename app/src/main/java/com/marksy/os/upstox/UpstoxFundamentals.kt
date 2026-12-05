@@ -80,6 +80,21 @@ object UpstoxFundamentals {
         return DuPont(b.period, profit.getValue(b.period).value / sales, sales / b.totalAssets, b.totalAssets / equity)
     }
 
+    /** Which year and equity the DuPont ROE uses, and, when the table's ROE (percent) differs, that the table is Upstox's own (phone test 2026-12-05). */
+    fun dupontNote(d: DuPont, tableRoe: Double?, sectorRoe: Double?): String {
+        val own = tableRoe?.takeIf { Math.round(it * 100) != Math.round(d.roe * 10_000) }
+        return "FY ${d.period} · year-end equity" + (own?.let { " · table ROE ${percent(it)} is Upstox's own" } ?: "") +
+            (sectorRoe?.let { " · sector ROE ${percent(it)}" } ?: "")
+    }
+
+    /** A bonus or split carries a ratio and a zero amount; a dividend its rupees. */
+    fun actionValue(a: CorporateAction): String? = a.amount?.takeIf { it > 0 }?.let { com.marksy.os.MarksyFormat.rupees(it, 2) } ?: a.ratio
+
+    /** One sector for the stock page's header and About: Marksy's, else Upstox's. */
+    fun sector(marksy: String?, upstox: String?): String? = marksy?.takeIf { it.isNotBlank() } ?: upstox?.takeIf { it.isNotBlank() }
+
+    private fun percent(v: Double) = com.marksy.os.MarksyFormat.percent(v, 2, signed = false)
+
     private fun series(array: JSONArray?): List<FinancialSeries> = array.objects().mapNotNull { o ->
         val category = o.text("category") ?: return@mapNotNull null
         FinancialSeries(category, o.optJSONArray("history").objects().mapNotNull { h ->

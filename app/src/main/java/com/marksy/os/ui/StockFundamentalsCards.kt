@@ -33,8 +33,8 @@ import java.time.ZoneId
 import kotlin.math.abs
 
 /** The Upstox fundamentals sections of the stock page, each shown only when Upstox returned it. */
-internal fun LazyListScope.fundamentalsContent(f: StockFundamentals, price: Double?, onOpenSymbol: (String) -> Unit) {
-    if (f.profile != null) item { AboutCard(f) }
+internal fun LazyListScope.fundamentalsContent(f: StockFundamentals, price: Double?, onOpenSymbol: (String) -> Unit, sector: String? = f.profile?.sector) {
+    if (f.profile != null) item { AboutCard(f, sector) }
     ResultsDue.from(f.quarterly, LocalDate.now(ZoneId.of("Asia/Kolkata")))?.let { due -> item { NextResultsCard(due) } }
     if (f.ratios.isNotEmpty()) item { RatiosCard(f, price) }
     val pe = f.ratios.firstOrNull { it.name.equals("P/E", true) }?.companyValue
@@ -69,12 +69,12 @@ private fun label(category: String) = category.split('_').joinToString(" ") { it
     .replace("Fii", "FII").replace("Other Dii", "Other DII").replace("Retail And Other", "Retail & others")
 
 @Composable
-private fun AboutCard(f: StockFundamentals) {
+private fun AboutCard(f: StockFundamentals, sector: String?) {
     val p = f.profile ?: return
     var more by rememberSaveable { mutableStateOf(false) }
     Section("About") {
         MarksyStatRow {
-            listOfNotNull(p.sector?.let { "Sector" to it }, p.marketCapCr?.let { "Market cap" to "₹${crore(it)} Cr" }).forEach { (l, v) -> MarksyStat(l, v, Modifier.weight(1f)) }
+            listOfNotNull(sector?.let { "Sector" to it }, p.marketCapCr?.let { "Market cap" to "₹${crore(it)} Cr" }).forEach { (l, v) -> MarksyStat(l, v, Modifier.weight(1f)) }
         }
         p.about?.let {
             Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = if (more) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
@@ -113,12 +113,12 @@ private fun RatiosCard(f: StockFundamentals, price: Double?) {
                 Text("√(22.5 × EPS × book value), with EPS and book value per share derived from P/E and P/B.", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
             }
             if (dupont != null) {
-                val sectorRoe = f.ratios.firstOrNull { it.name.equals("ROE", true) }?.sectorValue
+                val roe = f.ratios.firstOrNull { it.name.equals("ROE", true) }
                 Text(
                     "DuPont ROE ${pct(dupont.roe)} = margin ${pct(dupont.margin)} × turnover ${MarksyFormat.number(dupont.turnover) + "×"} × leverage ${MarksyFormat.number(dupont.multiplier) + "×"}",
                     color = MarksyTheme.TextPrimary, style = MarksyType.Small
                 )
-                Text("FY ${dupont.period}" + (sectorRoe?.let { " · sector ROE ${MarksyFormat.percent(it, 2, signed = false)}" } ?: ""), color = MarksyTheme.TextMuted, style = MarksyType.Caption)
+                Text(UpstoxFundamentals.dupontNote(dupont, roe?.companyValue, roe?.sectorValue), color = MarksyTheme.TextMuted, style = MarksyType.Caption)
             }
         }
     }
@@ -135,7 +135,7 @@ private fun NextResultsCard(due: ResultsDue) {
             Text(due.countdown, color = if (due.daysLeft < 0) MarksyTheme.Negative else MarksyTheme.YellowImportant, style = MarksyType.Small, fontWeight = FontWeight.SemiBold)
         }
         Text("Latest date allowed by the listing rules: 45 days after the quarter ends (60 for March).", color = MarksyTheme.TextSecondary, style = MarksyType.Caption)
-        Text("Exact date when the company announces its board meeting.", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
+        Text("The exact date comes once the company announces its board meeting.", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
     }
 }
 
@@ -283,7 +283,7 @@ private fun ActionsCard(f: StockFundamentals) {
             Column(Modifier.fillMaxWidth().clip(MarksyShape.Chip).clickable { open = if (open == i) null else i }.padding(vertical = MarksySpace.Hair)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(a.name, color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    (a.amount?.let { "₹${money(it)}" } ?: a.ratio)?.let { Text(it, color = MarksyTheme.Positive, style = MarksyType.Small, fontWeight = FontWeight.SemiBold) }
+                    UpstoxFundamentals.actionValue(a)?.let { Text(it, color = MarksyTheme.Positive, style = MarksyType.Small, fontWeight = FontWeight.SemiBold) }
                     a.date?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Meta, modifier = Modifier.padding(start = MarksySpace.Gap)) }
                 }
                 if (open == i) a.details.forEach { (k, v) ->

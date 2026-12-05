@@ -81,6 +81,10 @@ object LedgerCalls {
 
     fun state(t: LedgerTipDto): String = state(t.status, t.reason, t.entryStatus, t.outcome)
 
+    /** Why Marksy's own call ended early (phone test 2026-12-05: no reason showed); a Marksy tip carries its prediction id. */
+    fun exitReason(t: LedgerTipDto): String? =
+        "Marksy withdrew this call".takeIf { t.status == "SOURCE_EXIT" && (t.predictionId != null || t.channel?.type == "MARKSY") }
+
     /** A ledger status in words; the accepted reply's bare status and reason read the same way. */
     fun state(status: String, reason: String?, entryStatus: String? = null, outcome: String? = null): String = when {
         reason == "OPTION_UNSUPPORTED" -> OPTION_UNSUPPORTED
@@ -132,7 +136,11 @@ object LedgerCalls {
             "PRICE_UNAVAILABLE" -> ": no daily price yet"
             "PRICE_STALE" -> "paused: no new price" + (close?.let { " since $it" } ?: "")
             "LIFECYCLE_RECONCILIATION_REQUIRED" -> "paused: the ${close ?: "latest"} close reached the stop or target, result coming"
-            "INSUFFICIENT_TERMS" -> "needs a target and a stop"
+            "INSUFFICIENT_TERMS" -> "needs " + when {
+                t.target != null && t.stopLoss == null -> "a stop"
+                t.target == null && t.stopLoss != null -> "a target"
+                else -> "a target and a stop"
+            }
             "INVALID_GEOMETRY" -> "not shown: the tip's prices are out of order"
             else -> "not available"
         }

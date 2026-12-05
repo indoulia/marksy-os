@@ -213,6 +213,7 @@ private fun SheetHeader(m: TipCardModel, impliedStatus: String?) {
             }
             val meta = TipTrack.sheetMeta(m.meta, recommendedCell = m.track?.recommendedText != null)
             if (meta.isNotEmpty()) Text(meta, color = MarksyTheme.TextMuted, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            m.ledger?.let(LedgerCalls::exitReason)?.let { Text(it, color = MarksyTheme.Warning, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
         m.returnFraction?.let { r ->
             Column(horizontalAlignment = Alignment.End) {
@@ -261,8 +262,8 @@ private fun PriceChart(track: PriceTrack, progress: List<ProgressPointDto>) {
                 drawCircle(line, r, end)
             }
             // The labels sit on the chart's fill so the dashed lines pass behind them.
-            track.target?.let { Text("Target", color = MarksyTheme.Positive, style = MarksyType.Caption, modifier = Modifier.align(Alignment.TopStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
-            track.stop?.let { Text("Stop", color = MarksyTheme.Negative, style = MarksyType.Caption, modifier = Modifier.align(Alignment.BottomStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
+            track.target?.let { Text("Target ${TipTrack.price(it)}", color = MarksyTheme.Positive, style = MarksyType.Caption, modifier = Modifier.align(Alignment.TopStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
+            track.stop?.let { Text("Stop ${TipTrack.price(it)}", color = MarksyTheme.Negative, style = MarksyType.Caption, modifier = Modifier.align(Alignment.BottomStart).background(MarksyTheme.Background).padding(end = MarksySpace.Tight)) }
         }
         val today = LocalDate.now(ZoneId.of("Asia/Kolkata"))
         val days = points.map { (d, _) -> TipTrack.date(d) }

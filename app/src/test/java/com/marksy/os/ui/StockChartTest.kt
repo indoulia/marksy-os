@@ -1,5 +1,6 @@
 package com.marksy.os.ui
 
+import com.marksy.os.upstox.ChartRange
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,6 +19,13 @@ class StockChartTest {
     @Test fun timeTicksSpanFirstToLastCandle() {
         assertEquals(listOf(0, 24, 49, 74), ChartAxis.timeTicks(75))
         assertEquals(listOf(0, 1), ChartAxis.timeTicks(2))
+    }
+
+    // Phone 2026-12-05: MAX read "Jan 00", "Dec 08" across 26 years.
+    @Test fun maxAndFiveYearAxesNameTheYear() {
+        val jan2000 = java.time.LocalDate.of(2000, 1, 3).atStartOfDay(java.time.ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
+        assertEquals("2000", ChartAxis.timeLabel(ChartRange.MAX, jan2000))
+        assertEquals("2000", ChartAxis.timeLabel(ChartRange.Y5, jan2000))
     }
 
     @Test fun touchMapsToTheNearestCandle() {

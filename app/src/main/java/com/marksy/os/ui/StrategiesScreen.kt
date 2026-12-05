@@ -104,6 +104,7 @@ internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, vers
     var record by remember(versionId) { mutableStateOf<PaperRecordDto?>(null) }
     var day by remember(versionId) { mutableStateOf<PaperDayDto?>(null) }
     var dayDetail by remember(versionId) { mutableStateOf<MarketDataState<PaperDayDetailDto>?>(null) }
+    var pending by remember(versionId) { mutableStateOf<java.time.LocalDate?>(null) }
     val mode by PracticeMode.mode
     LaunchedEffect(versionId, attempt) { state = repository.strategy(versionId) }
     // Hidden on any failure: an older server has no record route.
@@ -137,7 +138,9 @@ internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, vers
                 val d = s.value
                 item(key = "about") { About(d) }
                 item(key = "results") { Results(d.strategy.results) }
-                record?.let { r -> item(key = "record") { PaperRecordCard(r) { day = it } } }
+                record?.let { r ->
+                    item(key = "record") { PaperRecordCard(r, { day = it }, PaperRecordView.pendingDay(d.picks?.sessionDate, r.days)) { pending = it } }
+                }
                 item(key = "follow") {
                     FollowCard(FollowControl.of(mode, d.strategy, follow), d.strategy, follow, followFailure, busy,
                         onFollow = { asking = true },
@@ -159,6 +162,7 @@ internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, vers
         }
     }
     day?.let { d -> MarksyBottomSheet(onDismissRequest = { day = null }) { PaperDaySheetContent(d, dayDetail) } }
+    pending?.let { p -> MarksyBottomSheet(onDismissRequest = { pending = null }) { PendingDaySheetContent(p, loaded?.picks) } }
     if (asking && loaded != null) {
         FollowDialog(loaded.strategy, account, busy, onDismiss = { if (!busy) asking = false }) { amount ->
             busy = true

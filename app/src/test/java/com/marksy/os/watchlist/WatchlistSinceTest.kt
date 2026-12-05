@@ -85,4 +85,19 @@ class WatchlistSinceTest {
         val body = JSONObject("""{"symbol":"HAL","interval":"day","candles":[["2026-11-12","700.5","710","690","701.00",1200],["2026-11-13T00:00:00",701,712,699,705.25,900]]}""")
         assertEquals(listOf(DailyClose(day(12), 701.0), DailyClose(day(13), 705.25)), DailyClose.parse(body))
     }
+
+    // Phone 2026-12-05: GVKPIL read −0.98% (last trade) above a strip ending −1.47% (official close).
+    @Test fun withTheMarketShutTheRowReadsTheOfficialCloseTheStripEndsOn() {
+        val c = closes(3 to 2.04, 4 to 2.01)
+        val shut = WatchlistSince.headline(2.02, -0.98, day(4), c, marketOpen = false)!!
+        assertEquals(2.01, shut.first, 1e-9)
+        assertEquals((2.01 / 2.04 - 1) * 100, shut.second!!, 1e-9)
+        assertEquals(WatchlistSince.strip(closes(1 to 2.0, 2 to 2.0, 3 to 2.04, 4 to 2.01, 5 to 2.0, 6 to 2.0, 7 to 2.04, 8 to 2.01)).last(), shut.second!!, 1e-9)
+        // Live while NSE trades, and while the quote's session has no official close yet.
+        assertEquals(2.02 to -0.98, WatchlistSince.headline(2.02, -0.98, day(4), c, marketOpen = true))
+        assertEquals(2.02 to -0.98, WatchlistSince.headline(2.02, -0.98, day(5), c, marketOpen = false))
+        assertEquals(2.02 to -0.98, WatchlistSince.headline(2.02, -0.98, null, c, marketOpen = false))
+        assertEquals(2.01, WatchlistSince.headline(null, null, null, c, marketOpen = false)!!.first, 1e-9)
+        assertNull(WatchlistSince.headline(null, null, null, null, marketOpen = true))
+    }
 }

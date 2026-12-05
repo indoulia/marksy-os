@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import java.io.IOException
-import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
 
 /** Every Market screen reads through this repository, never `MarketApiClient` directly, so
@@ -135,7 +136,8 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun cancelPracticeOrder(orderId: String): MarketDataState<PracticeOrderDto> = fetch(practice = true) { it.cancelPracticeOrder(orderId) }
 
-    suspend fun practiceCompare(amount: Int, period: String): MarketDataState<PracticeCompareDto> = fetch(practice = true) { it.practiceCompare(amount, period) }
+    suspend fun practiceCompare(amount: Int, period: String, lines: List<String>? = null): MarketDataState<PracticeCompareDto> =
+        fetch(practice = true) { it.practiceCompare(amount, period, lines) }
 
     suspend fun resetPractice(): MarketDataState<PracticeAccountDto> = fetch(practice = true) { it.resetPractice() }
 
@@ -174,9 +176,9 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun screensFor(symbol: String): MarketDataState<SymbolScreensDto> = daily("for|$symbol") { fetch { it.screensFor(symbol) } }
 
-    // These change once a day, after the close: a good answer is kept for the IST day, a failure is tried again next time.
+    // These change after the close and the 07:00 ingest: a good answer is kept for the IST hour (phone test 2026-12-05: a partial one stuck all day).
     private suspend fun <T : Any> daily(key: String, load: suspend () -> MarketDataState<T>): MarketDataState<T> {
-        val day = "${LocalDate.now(IST)}|"
+        val day = dailyBucket(ZonedDateTime.now(IST))
         @Suppress("UNCHECKED_CAST")
         (dailyCache[day + key] as? T)?.let { return MarketDataState.Loaded(it) }
         return load().also { state ->
@@ -255,5 +257,7 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
         private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
         private val dailyCache = ConcurrentHashMap<String, Any>()
         internal fun forgetDaily() = dailyCache.clear()
+        /** The IST clock hour a kept answer belongs to. */
+        internal fun dailyBucket(now: ZonedDateTime): String = "${now.withZoneSameInstant(IST).truncatedTo(ChronoUnit.HOURS).toLocalDateTime()}|"
     }
 }
