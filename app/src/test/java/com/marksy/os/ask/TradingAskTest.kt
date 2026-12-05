@@ -1,6 +1,8 @@
 package com.marksy.os.ask
 
+import com.marksy.os.ask.TradingAsk.Bar
 import com.marksy.os.ask.TradingAsk.Kind
+import com.marksy.os.ask.TradingAsk.Metric
 import com.marksy.os.market.ActivePredictionDto
 import com.marksy.os.market.ActivePredictionPageDto
 import com.marksy.os.market.AgainstIndexLeftOutDto
@@ -34,6 +36,7 @@ import com.marksy.os.market.StrategyResultsDto
 import com.marksy.os.portfolio.Holding
 import com.marksy.os.portfolio.HoldingType
 import com.marksy.os.portfolio.HoldingsSnapshot
+import com.marksy.os.ui.TrackTone
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -134,8 +137,20 @@ class TradingAskTest {
         val a = ask("How are my open tips?", fake)
 
         // Phone 2026-12-04: Home's "Open tips" counts yours, followed and Marksy's; this counts only yours, so it says so.
-        assertEquals("You have 3 open tips of your own: 2 active (1 up, 1 down), 1 waiting to buy.", a.text)
-        assertEquals(listOf("BUY HAL · 5paisa", "BUY BEL · 5paisa", "BUY TCS · 5paisa"), a.rows.map { it.title })
+        assertEquals("You have 3 open tips of your own.", a.text)
+        // Owner 2026-12-05: figures as pills, not inside the sentence.
+        assertEquals(
+            listOf(Metric("Active", "2"), Metric("Waiting to buy", "1", TrackTone.WARNING), Metric("Up", "1", TrackTone.POSITIVE, up = true), Metric("Down", "1", TrackTone.NEGATIVE, up = false)),
+            a.metrics
+        )
+        assertEquals(listOf("HAL", "BEL", "TCS"), a.rows.map { it.title })
+        assertEquals(listOf("BUY"), a.rows.map { it.tag }.distinct())
+        assertEquals(listOf("5paisa"), a.rows.map { it.by }.distinct())
+        assertEquals(listOf("+2.10%", "−1.00%", "Waiting to buy"), a.rows.map { it.value })
+        assertEquals(listOf(TrackTone.POSITIVE, TrackTone.NEGATIVE, TrackTone.WARNING), a.rows.map { it.tone })
+        assertEquals("Entry ₹100.00 · Target ₹110.00 · Stop ₹95.00", a.rows[0].body)
+        assertEquals("Active · seen 4 Dec", a.rows[0].meta)
+        assertEquals(TradingAsk.Open.Stock("HAL"), a.rows[0].open)
         assertEquals(TradingAsk.Open.Trading("Open"), a.link?.open)
     }
 
@@ -160,7 +175,8 @@ class TradingAskTest {
         val a = ask("Which tips came in today?", fake)
 
         assertEquals("2 tips came in today.", a.text)
-        assertEquals(listOf("BUY HAL · 5paisa", "BUY TCS · 5paisa"), a.rows.map { it.title })
+        assertEquals(listOf("HAL", "TCS"), a.rows.map { it.title })
+        assertEquals(listOf("Active", "+10.00%"), a.rows.map { it.value })
         assertEquals("Based on your tip record · Today", a.basis)
     }
 
@@ -169,8 +185,17 @@ class TradingAskTest {
         val fake = Fake().apply { channels = listOf(card(1, "Options Desk", 15), card(2, "Auto Desk", 31), card(3, "New Desk", null)) }
         val a = ask("Which source can I trust most?", fake)
 
-        assertEquals("Auto Desk has the highest Trust score, 31.", a.text)
-        assertEquals(listOf("Auto Desk", "Options Desk"), a.rows.map { it.title })
+        assertEquals("Auto Desk has the highest Trust score.", a.text)
+        // Trust is out of 100, so the bars share that scale; each opens its source.
+        assertEquals(
+            listOf(
+                Bar("Auto Desk", 31.0, "31", TrackTone.NEGATIVE, TradingAsk.Open.Source(com.marksy.os.market.ScorecardSource.of(fake.channels[1]))),
+                Bar("Options Desk", 15.0, "15", TrackTone.NEGATIVE, TradingAsk.Open.Source(com.marksy.os.market.ScorecardSource.of(fake.channels[0])))
+            ),
+            a.bars
+        )
+        assertEquals(100.0, a.barMax!!, 0.0)
+        assertTrue(a.rows.isEmpty())
         assertEquals(TradingAsk.Open.Source(com.marksy.os.market.ScorecardSource.of(fake.channels[1])), a.link?.open)
     }
 
@@ -181,7 +206,20 @@ class TradingAskTest {
             against = SourceAgainstIndexDto(20, null, BigDecimal("0.0123"), BigDecimal("0.0040"), BigDecimal("0.0083"), null, null, 12, null, true, 10,
                 BigDecimal("0.0045"), AgainstIndexLeftOutDto(7, 0, 0, 3, 4, 0, 0, 0))
         }
-        assertTrue(ask("How is Auto Desk doing?", fake).text.endsWith("After costs Auto Desk averaged +1.23% a tip against +0.40% for the Nifty 50 over the same days, beating it in 12 of 20."))
+        val a = ask("How is Auto Desk doing?", fake)
+
+        assertEquals("Auto Desk has a Trust score of 31.", a.text)
+        assertEquals(
+            listOf(
+                Metric("Trust", "31", TrackTone.NEGATIVE), Metric("Completed", "27"), Metric("Hit rate", "44%"), Metric("Average a tip", "+1.20%", TrackTone.POSITIVE, up = true),
+                Metric("Open", "3"), Metric("Beat the index", "12 of 20")
+            ),
+            a.metrics
+        )
+        assertEquals(fake.channels[0].body.counts, a.outcomes)
+        assertEquals(listOf(Bar("Auto Desk", 1.23, "+1.23%", TrackTone.POSITIVE), Bar("Nifty 50", 0.4, "+0.40%", TrackTone.NEUTRAL)), a.bars)
+        // The full sentence stays one tap away, behind the i.
+        assertEquals("After costs Auto Desk averaged +1.23% a tip against +0.40% for the Nifty 50 over the same days, beating it in 12 of 20.", a.note)
     }
 
     @Test
@@ -192,11 +230,13 @@ class TradingAskTest {
         }
         val a = ask("tips on HAL", fake)
 
-        assertEquals(
-            "Hindustan Aeronautics (HAL) last closed at ₹4,321.50 on 3 Dec. 5paisa's record: Trust 62 · 14 calls · 57% hit · 1 invalidated.",
-            a.text
-        )
-        assertEquals(TradingAsk.Open.Stock("HAL"), a.link?.open)
+        assertEquals("Hindustan Aeronautics last closed at ₹4,321.50 on 3 Dec.", a.text)
+        // The symbol chip opens the stock page, so there is no separate Open pill.
+        assertEquals("HAL", a.symbol)
+        assertEquals(null, a.link)
+        assertEquals(listOf(Metric("Your tips", "1 open"), Metric("5paisa", "Trust 62", TrackTone.WARNING)), a.metrics)
+        assertEquals("5paisa's record: Trust 62 · 14 calls · 57% hit · 1 invalidated.", a.note)
+        assertEquals(listOf("HAL"), a.rows.map { it.title })
     }
 
     @Test
@@ -204,7 +244,8 @@ class TradingAskTest {
         val fake = Fake().apply { instruments["TCS"] = InstrumentLifecycleDto("TCS", "Tata Consultancy", "NSE", null, true, InstrumentMarketDto(3100.0, "2026-12-03", "FRESH"), 0, 0, emptyList()) }
         val a = ask("Should I buy TCS?", fake)
 
-        assertTrue(a.text, a.text.startsWith(TradingAsk.NO_ADVICE + " Tata Consultancy (TCS) last closed at ₹3,100.00 on 3 Dec. You have no tips on TCS."))
+        assertEquals(TradingAsk.NO_ADVICE + " Tata Consultancy last closed at ₹3,100.00 on 3 Dec.", a.text)
+        assertTrue(a.metrics.toString(), Metric("Your tips", "None") in a.metrics)
         assertEquals("${TradingAsk.NO_ADVICE} I can tell you what Marksy has measured: your open tips, Marksy's setups, a source's record or the tips on a stock.", ask("What should I buy?", Fake()).text)
     }
 
@@ -232,14 +273,37 @@ class TradingAskTest {
             strategies = listOf(StrategyDto(7, "day_fade", "Day Fade Picks", null, null, "PRACTICE", "Practice", StrategyResultsDto(15, 30, true, 2.3, -2.8, false, null, null)))
         }
 
-        // The mover and holding cards carry their own figures.
-        assertEquals("Nifty 50 25,670.35, −0.86%. Leading: Pharma +1.20%. Lagging: Auto −1.10%.", ask("How is the market today?", fake).text)
-        assertEquals(
-            "Your practice portfolio is worth ₹1,02,300.00 against ₹1,00,000.00 at the start (+2.30%), with ₹60,000.00 cash free.",
-            ask("How is my practice portfolio?", fake).text
-        )
-        assertEquals("Marksy has 1 strategy on paper.", ask("How are Marksy's strategies doing?", fake).text)
-        assertEquals("Day Fade Picks (Practice): +2.30% over 15 paper days after costs, Nifty −2.80% over the same days, too few days to judge (needs 30).", ask("How is Day Fade Picks doing?", fake).text)
+        val market = ask("How is the market today?", fake)
+        assertEquals("Nifty 50 is down 0.86%.", market.text)
+        assertEquals(listOf(Metric("Nifty 50 25,670.35", "−0.86%", TrackTone.NEGATIVE, up = false)), market.metrics)
+        assertEquals(listOf(Bar("Pharma", 1.2, "+1.20%", TrackTone.POSITIVE), Bar("Auto", -1.1, "−1.10%", TrackTone.NEGATIVE)), market.bars)
+        assertEquals(listOf("BEL" to "+4.20%", "ITC" to "−3.10%"), market.rows.map { it.title to it.value })
+        assertEquals(listOf(TrackTone.POSITIVE, TrackTone.NEGATIVE), market.rows.map { it.tone })
+
+        val practice = ask("How is my practice portfolio?", fake)
+        assertEquals("Your practice portfolio is worth ₹1,02,300.00.", practice.text)
+        assertEquals(listOf(Metric("Started", "₹1,00,000.00"), Metric("Change", "+2.30%", TrackTone.POSITIVE, up = true), Metric("Cash free", "₹60,000.00")), practice.metrics)
+        assertEquals(listOf("HAL" to "+₹1,800.00"), practice.rows.map { it.title to it.value })
+
+        val strategies = ask("How are Marksy's strategies doing?", fake)
+        assertEquals("Marksy has 1 strategy on paper.", strategies.text)
+        val row = strategies.rows.single()
+        assertEquals(listOf("Day Fade Picks", "+2.30%", "15 paper days after costs · Nifty −2.80%", "Practice · too few days to judge (needs 30)"), listOf(row.title, row.value, row.body, row.meta))
+        assertEquals(TrackTone.POSITIVE, row.tone)
+
+        val strategy = ask("How is Day Fade Picks doing?", fake)
+        assertEquals("Day Fade Picks (Practice).", strategy.text)
+        assertEquals(listOf(Bar("Day Fade Picks", 2.3, "+2.30%", TrackTone.POSITIVE), Bar("Nifty 50", -2.8, "−2.80%", TrackTone.NEUTRAL)), strategy.bars)
+        assertEquals(listOf(Metric("Paper days", "15"), Metric("Too few days to judge", "needs 30", TrackTone.WARNING)), strategy.metrics)
+    }
+
+    @Test
+    fun helpOffersTheQuestionsAsPillsAndKeepsTheNoAdviceLine() {
+        val a = ask("What can you do?", Fake())
+
+        assertTrue(a.text, a.text.endsWith(TradingAsk.NO_ADVICE))
+        assertEquals(TradingAsk.Prompts - "What can you do?" + TradingAsk.HOLDINGS_PROMPT, a.followUps)
+        assertEquals(Kind.HOLDINGS, TradingAsk.route(TradingAsk.HOLDINGS_PROMPT).kind)
     }
 
     // Holdings come from Upstox to the phone only; answering about them must not call the Marksy backend.
@@ -249,7 +313,12 @@ class TradingAskTest {
         val snapshot = HoldingsSnapshot("upstox", listOf(Holding("HAL", "HAL", "INE066F01020", "NSE_EQ|INE066F01020", HoldingType.STOCK, 10, 4000.0, 4230.0, 4200.0)), 1_764_820_800_000)
         val a = ask("How are my holdings doing?", fake, snapshot)
 
-        assertEquals("Your 1 holding is worth ₹42,300.00 against ₹40,000.00 invested (+₹2,300.00, +5.75%). Since the previous close: +₹300.00.", a.text)
+        assertEquals("Your 1 holding is worth ₹42,300.00.", a.text)
+        assertEquals(
+            listOf(Metric("Invested", "₹40,000.00"), Metric("P&L", "+₹2,300.00 · +5.75%", TrackTone.POSITIVE, up = true), Metric("Since the previous close", "+₹300.00", TrackTone.POSITIVE, up = true)),
+            a.metrics
+        )
+        assertEquals(listOf("HAL" to "+₹2,300.00"), a.rows.map { it.title to it.value })
         assertEquals(emptyList<String>(), fake.calls)
     }
 
