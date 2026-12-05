@@ -112,6 +112,23 @@ class IpoLifecycleTest {
         assertEquals(mapOf("RETAIL" to 2.41, "QIB" to 0.93), days[1].values)
     }
 
+    // Phone 2026-12-05: a Saturday snapshot read "Day 1 · Sat 5" while the header said "day 2 of 3".
+    @Test fun subscriptionDaysAreNumberedByBiddingDay() {
+        val sub = IpoSubscriptionDto("AVAILABLE", null, mapOf(
+            "OVERALL" to listOf(
+                IpoSubscriptionReading(0.1, "2026-12-02T12:00:00Z"), IpoSubscriptionReading(0.4, "2026-12-03T11:30:00Z"),
+                IpoSubscriptionReading(1.2, "2026-12-05T04:00:00Z"), IpoSubscriptionReading(3.5, "2026-12-08T05:00:00Z")
+            )
+        ), emptyMap())
+        val days = IpoLifecycle.subscriptionDays(sub, open = LocalDate.of(2026, 12, 3), close = LocalDate.of(2026, 12, 7), holidays = emptyMap())
+        // Before the open: no day; Saturday's reading is Friday's close; one after the close is the last day's.
+        assertEquals(listOf(1 to LocalDate.of(2026, 12, 3), 2 to LocalDate.of(2026, 12, 4), 3 to LocalDate.of(2026, 12, 7)), days.map { it.day to it.date })
+        assertEquals(mapOf("OVERALL" to 3.5), days[2].values)
+        // A market holiday inside the window is no bidding day either.
+        val holiday = IpoLifecycle.subscriptionDays(sub, open = LocalDate.of(2026, 12, 3), close = LocalDate.of(2026, 12, 7), holidays = mapOf(LocalDate.of(2026, 12, 4) to "Holiday"))
+        assertEquals(listOf(1 to LocalDate.of(2026, 12, 3), 2 to LocalDate.of(2026, 12, 7)), holiday.map { it.day to it.date })
+    }
+
     @Test fun lotCategoriesFollowRupeeLimits() {
         val main = IpoLifecycle.lotCategories(14_756.0, isSme = false)
         assertEquals(listOf(1 to 13, 14 to 67), main.take(2).map { it.minLots to it.maxLots })

@@ -37,12 +37,27 @@ internal class Paged<T>(private val key: ((T) -> Any)? = null, private val fetch
     var settled by mutableStateOf(false)
     private var cursor: String? = null
     private var busy = false
+    private var seeded = false
+
+    /** Shows [last], a settled list from an earlier visit, until the next [loadAll] reads it afresh. */
+    fun seed(last: List<T>) {
+        items = last; hasMore = false; settled = true; seeded = true
+        state = if (last.isEmpty()) MarketDataState.Empty else MarketDataState.Loaded(Unit)
+    }
 
     /** Reads the up-front pages, then counts are final. */
     suspend fun loadAll() {
+        if (seeded) return reload()
         var pages = 0
         while (hasMore && pages++ < MAX_PAGES) more()
         settled = true
+    }
+
+    // Read into a fresh list so the seeded rows stay up meanwhile; a failed read keeps them rather than a shorter list.
+    private suspend fun reload() {
+        val fresh = Paged(key, fetch).apply { loadAll() }
+        if (fresh.failed) return
+        items = fresh.items; state = fresh.state; hasMore = fresh.hasMore; cursor = fresh.cursor; seeded = false
     }
 
     /** Picks up again from the page that failed. */
@@ -130,6 +145,27 @@ internal class TradingFeed(private val repo: MarketIntelligenceRepository) {
     var engineRecord by mutableStateOf<EntityScorecardDto?>(null)
     var myRecord by mutableStateOf<ScorecardBodyDto?>(null)
 
+    private val named: Map<String, Paged<*>> = mapOf(
+        "myOpen" to myOpen, "myClosed" to myClosed, "followingOpen" to followingOpen, "followingClosed" to followingClosed,
+        "marksyActive" to marksyActive, "marksyClosed" to marksyClosed
+    )
+
+    init {
+        seed(myOpen, "myOpen"); seed(myClosed, "myClosed"); seed(followingOpen, "followingOpen"); seed(followingClosed, "followingClosed")
+        seed(marksyActive, "marksyActive"); seed(marksyClosed, "marksyClosed")
+        engine = repo.lastGood("$KEY.engine"); engineRecord = repo.lastGood("$KEY.engineRecord"); myRecord = repo.lastGood("$KEY.myRecord")
+    }
+
+    private fun <T> seed(list: Paged<T>, name: String) { repo.lastGood<List<T>>("$KEY.$name")?.let(list::seed) }
+
+    // Only whole lists are kept: a list that stopped short would show a wrong count on the next visit.
+    private fun keep() {
+        named.forEach { (name, p) -> if (p.settled && !p.failed && p.state !is MarketDataState.Unavailable) repo.keepLastGood("$KEY.$name", p.items) }
+        engine?.let { repo.keepLastGood("$KEY.engine", it) }
+        engineRecord?.let { repo.keepLastGood("$KEY.engineRecord", it) }
+        myRecord?.let { repo.keepLastGood("$KEY.myRecord", it) }
+    }
+
     /** The lists behind Open's cards; the closed feeds too, where an older server lists a PENDING_CHECK tip. */
     fun openLists(scope: OpenScope): List<Paged<*>> = when (scope) {
         OpenScope.MINE -> listOf(myOpen, myClosed)
@@ -154,12 +190,18 @@ internal class TradingFeed(private val repo: MarketIntelligenceRepository) {
 
     suspend fun retry(lists: List<Paged<*>>) = coroutineScope { lists.forEach { p -> launch { p.retry() } } }
 
-    suspend fun load() = coroutineScope {
-        listOf(myOpen, marksyActive, myClosed, marksyClosed, followingOpen, followingClosed).forEach { p -> launch { p.loadAll() } }
-        launch { engine = (repo.scorecards(ScorecardEntity.ENGINE, EngineTrustQuery) as? MarketDataState.Loaded)?.value?.items?.let(::predictionEngineCard) }
-        launch { engineRecord = (repo.scorecards(ScorecardEntity.ENGINE, TrackRecordQuery) as? MarketDataState.Loaded)?.value?.items?.let(::predictionEngineCard) }
-        launch { myRecord = (repo.myScorecard(MyRecordQuery) as? MarketDataState.Loaded)?.value?.body }
+    suspend fun load() {
+        coroutineScope {
+            listOf(myOpen, marksyActive, myClosed, marksyClosed, followingOpen, followingClosed).forEach { p -> launch { p.loadAll() } }
+            // A failed read keeps what an earlier visit showed.
+            launch { (repo.scorecards(ScorecardEntity.ENGINE, EngineTrustQuery) as? MarketDataState.Loaded)?.let { engine = it.value?.items?.let(::predictionEngineCard) } }
+            launch { (repo.scorecards(ScorecardEntity.ENGINE, TrackRecordQuery) as? MarketDataState.Loaded)?.let { engineRecord = it.value?.items?.let(::predictionEngineCard) } }
+            launch { (repo.myScorecard(MyRecordQuery) as? MarketDataState.Loaded)?.let { myRecord = it.value?.body } }
+        }
+        keep()
     }
+
+    private companion object { const val KEY = "trading" }
 }
 
 /** Trading's cards for one moment's quotes. */

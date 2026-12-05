@@ -14,6 +14,21 @@ class NotificationClassifierTest {
         assertEquals(NotificationClassifier.Category.PROMOTIONS, cat("Myntra", "Flat 50% off, sale ends tonight"))
     }
 
+    // Phone test 2026-12-05: a broker's service notice read as "Trading order detected" and a chat app's unread roll-up was captured.
+    @Test fun aBrokerNoticeAndAChatRollUpAreNeitherTradesNorCalls() {
+        fun cat(pkg: String, t: String, b: String) = NotificationClassifier.classify(pkg, t, b).category
+        val notice = "Effective 1st Jan, bracket and cover orders with stop loss will no longer be available on the old app"
+        assertEquals(NotificationClassifier.Category.OTHER, cat("com.fivepaisa.trade", "Important update", notice))
+        assertEquals(NotificationClassifier.Category.OTHER, cat("com.example.news", "Update", "Effective 1st Jan, buy orders with stop loss will no longer be available"))
+        assertEquals(NotificationClassifier.Category.TRADING, cat("com.fivepaisa.trade", "Order executed", "Your buy order for 10 ABC is executed at 100"))
+        assertEquals(NotificationClassifier.Category.TRADING, cat("com.example.sms", "AD-TIPS", "BUY ABC entry 100 target 110 sl 95, effective from 10 am"))
+
+        assertEquals(NotificationClassifier.Category.MESSAGES, cat("com.whatsapp", "Stock group", "529 new messages from 206 chats"))
+        assertEquals(NotificationClassifier.Category.MESSAGES, cat("com.whatsapp", "12 new messages", "BUY ABC at 100 target 110 sl 95"))
+        assertTrue(NotificationClassifier.isChatSummary("Stock group", "Hi\n3 messages from 2 chats"))
+        assertEquals(false, NotificationClassifier.isChatSummary("Stock group", "BUY ABC at 100 target 110 sl 95"))
+    }
+
     @Test fun tradingNotificationIsTrading() {
         val result = NotificationClassifier.classify("com.upstox.pro", "Order Executed", "BUY 10 RELIANCE")
         assertEquals(NotificationClassifier.Category.TRADING, result.category)

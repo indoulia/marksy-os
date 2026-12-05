@@ -60,8 +60,8 @@ fun IpoScreen(repository: MarketIntelligenceRepository, padding: PaddingValues, 
     val now by produceState(ZonedDateTime.now(IpoLifecycle.IST)) {
         while (true) { delay(30_000); value = ZonedDateTime.now(IpoLifecycle.IST) }
     }
-    var stageName by rememberSaveable { mutableStateOf(StageFilter.OPEN.name) }
-    var boardName by rememberSaveable { mutableStateOf(Board.ALL.name) }
+    var stageName by rememberSaveable { mutableStateOf(IpoFilterMemory.stage) }
+    var boardName by rememberSaveable { mutableStateOf(IpoFilterMemory.board) }
     val stage = StageFilter.valueOf(stageName)
     val board = Board.valueOf(boardName)
     var query by rememberSaveable { mutableStateOf("") }
@@ -71,14 +71,15 @@ fun IpoScreen(repository: MarketIntelligenceRepository, padding: PaddingValues, 
 
     // Loaded above the detail branch so back returns to the same list and scroll position.
     val refresh = rememberRefreshState()
-    var state by remember { mutableStateOf<MarketDataState<List<IpoListItemDto>>>(MarketDataState.Loading) }
-    var counts by remember { mutableStateOf<Map<String, Int>?>(null) }
+    var state by remember { mutableStateOf<MarketDataState<List<IpoListItemDto>>>(repository.lastGood<List<IpoListItemDto>>(LIVE_KEY)?.let { MarketDataState.Loaded(it) } ?: MarketDataState.Loading) }
+    var counts by remember { mutableStateOf(repository.lastGood<Map<String, Int>>(COUNTS_KEY)) }
     LaunchedEffect(refresh.key) {
         val previous = when (val s = state) { is MarketDataState.Loaded -> s.value; is MarketDataState.Stale -> s.value; else -> emptyList() }
         val c = (repository.ipoStageCounts() as? MarketDataState.Loaded)?.value?.byStage
-        if (c != null) counts = c
+        if (c != null) counts = c.also { repository.keepLastGood(COUNTS_KEY, it) }
         state = liveIpos(repository, c, previous).also {
             if (it is MarketDataState.Stale) notice("Couldn't refresh every IPO stage; some rows may be out of date")
+            if (it is MarketDataState.Loaded) repository.keepLastGood(LIVE_KEY, it.value)
         }
         refresh.done()
     }
@@ -208,7 +209,7 @@ fun IpoScreen(repository: MarketIntelligenceRepository, padding: PaddingValues, 
             // Stage and board sit inside the section filter's panel, as Captured's options do on Trading.
             extrasActive = opened == null && (stage != StageFilter.OPEN || board != Board.ALL),
             filterExtras = if (opened == null) ({
-                IpoFilterSections(items, stage, board, watched.orEmpty(), now, counts?.get(IpoLifecycle.LISTED_STAGE), listedDone, onStage = { stageName = it.name }, onBoard = { boardName = it.name })
+                IpoFilterSections(items, stage, board, watched.orEmpty(), now, counts?.get(IpoLifecycle.LISTED_STAGE), listedDone, onStage = { stageName = it.name; IpoFilterMemory.stage = it.name }, onBoard = { boardName = it.name; IpoFilterMemory.board = it.name })
             }) else null,
             actions = if (opened == null) emptyList()
             else {
@@ -225,6 +226,14 @@ fun IpoScreen(repository: MarketIntelligenceRepository, padding: PaddingValues, 
 private const val LISTED_PAGE = 20
 private const val SEARCH_PAGE = 20
 private const val MAX_IDS = 100
+private const val LIVE_KEY = "ipos.live"
+private const val COUNTS_KEY = "ipos.counts"
+
+/** Stage and board outlive the IPOs tab, so leaving Market never resets them to Open (phone test 2026-12-05). */
+internal object IpoFilterMemory {
+    @Volatile var stage: String = StageFilter.OPEN.name
+    @Volatile var board: String = Board.ALL.name
+}
 
 /** Every pre-listing issue, skipping empty stages; none live is still a list, since Listed pages in separately. */
 private suspend fun liveIpos(repository: MarketIntelligenceRepository, counts: Map<String, Int>?, previous: List<IpoListItemDto>): MarketDataState<List<IpoListItemDto>> = coroutineScope {

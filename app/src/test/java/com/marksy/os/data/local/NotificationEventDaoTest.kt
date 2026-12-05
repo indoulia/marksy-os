@@ -55,6 +55,26 @@ class NotificationEventDaoTest {
         assertTrue(left.any { it.remindAt != null })
     }
 
+    // Phone test 2026-12-05: a broker notice stored as trading was still in Captured three weeks on; only tips keep 30 days.
+    @Test
+    fun aTradingRowThatIsNoTipKeepsOnlyTheWeekOtherCapturesDo() = runBlocking {
+        fun trading(daysAgo: Int, body: String, tipId: String? = null) = event(now - daysAgo * day).copy(
+            sourcePackage = "com.example.broker", category = "TRADING", isTrading = true, body = body, marksyTipId = tipId
+        )
+        dao.insert(trading(10, "Bracket orders will no longer be available"))
+        dao.insert(trading(10, "BUY ABC at 100, target 110, stop loss 95"))
+        dao.insert(trading(10, "Sent to Marksy", tipId = "t1"))
+        dao.insert(trading(3, "A fresh notice"))
+        dao.insert(trading(40, "BUY XYZ at 200, target 220, stop loss 190"))
+
+        dao.pruneExpired(now)
+
+        assertEquals(
+            setOf("BUY ABC at 100, target 110, stop loss 95", "Sent to Marksy", "A fresh notice"),
+            dao.observeActive().first().map { it.body }.toSet()
+        )
+    }
+
     @Test
     fun readStateToggleAndNewContentMarksUnread() = runBlocking {
         val id = dao.insert(event(now))
