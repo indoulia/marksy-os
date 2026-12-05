@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -78,9 +79,14 @@ fun StockDetailScreen(
     onOpenTip: (String) -> Unit = {},
     followed: Set<com.marksy.os.market.FollowKey>? = null,
     onToggleFollow: ((com.marksy.os.market.FollowKey, String, Boolean) -> Unit)? = null,
-    repository: com.marksy.os.market.MarketIntelligenceRepository? = null
+    repository: com.marksy.os.market.MarketIntelligenceRepository? = null,
+    onOpenScreen: ((String) -> Unit)? = null
 ) {
     val instrument = (state as? MarketDataState.Loaded)?.value ?: (state as? MarketDataState.Stale)?.value
+    val inScreens by produceState<com.marksy.os.market.SymbolScreensDto?>(null, symbol, repository) {
+        value = null
+        value = symbol?.let { s -> (repository?.screensFor(s) as? MarketDataState.Loaded)?.value }
+    }
     // A new symbol (e.g. a tapped peer) opens at its header, not at the previous stock's scroll position.
     val listState = rememberSaveable(symbol, saver = LazyListState.Saver) { LazyListState() }
     MarksyList(state = listState, modifier = Modifier.background(MarksyTheme.Background)) {
@@ -101,6 +107,7 @@ fun StockDetailScreen(
             if (q.bids.isNotEmpty() || q.asks.isNotEmpty()) item { DepthCard(q) }
         }
         live.key?.let { k -> item(key = "fno-$k") { DerivativesCard(k) } }
+        inScreens?.takeIf { it.screens.isNotEmpty() }?.let { s -> item(key = "in-screens") { InScreensCard(s, onOpenScreen) } }
         fundamentalsContent(fundamentals, live.quote?.lastPrice, onOpenSymbol)
         if (mentions.isNotEmpty()) {
             item { SectionLabel("In your notifications") }

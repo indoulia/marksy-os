@@ -15,8 +15,12 @@ private class FakeMarketApiClient(
     private val ledgerError: Throwable? = null,
     private val followList: FollowListDto = FollowListDto(emptyList(), 200),
     private val followError: Throwable? = null,
-    private val canonical: (FollowKey) -> FollowKey = { it }
+    private val canonical: (FollowKey) -> FollowKey = { it },
+    private val screensList: ScreensDto? = null,
+    private val screensError: Throwable? = null
 ) : MarketApiClient {
+    var screensReads = 0
+    override suspend fun screens(): ScreensDto { screensReads++; return screensError?.let { throw it } ?: screensList!! }
     val seenWhileSaving = mutableListOf<Set<FollowKey>?>()
     override suspend fun marketSummary(): MarketSummaryDto = summaryError?.let { throw it } ?: summary!!
     override suspend fun liveQuotes(symbols: List<String>?): LiveQuotesResponseDto = liveQuotesResponse!!
@@ -59,6 +63,23 @@ private fun summary(marketStatus: String = "MARKET_HOURS") = MarketSummaryDto(
 )
 
 class MarketIntelligenceRepositoryTest {
+    @Test
+    fun screensAreReadOnceADayAndAFailureIsTriedAgain() = runBlocking {
+        MarketIntelligenceRepository.forgetDaily()
+        val failing = FakeMarketApiClient(screensError = MarketApiException("Marksy Market API returned HTTP 404", 404))
+        assertTrue(MarketIntelligenceRepository(failing).screens() is MarketDataState.Error)
+        assertTrue(MarketIntelligenceRepository(failing).screens() is MarketDataState.Error)
+        assertEquals(2, failing.screensReads)
+
+        val ok = FakeMarketApiClient(screensList = ScreensDto(null, "Liquid-200", 200, "", listOf(ScreenSummaryDto("near_52w_low", "Near 52-week low", "", 1, 2))))
+        val first = MarketIntelligenceRepository(ok).screens()
+        val second = MarketIntelligenceRepository(ok).screens()
+        assertTrue(first is MarketDataState.Loaded)
+        assertEquals(first, second)
+        assertEquals(1, ok.screensReads)
+        MarketIntelligenceRepository.forgetDaily()
+    }
+
     @Test
     fun emptyPredictionPageStillPublishesItsLatestScan() = runBlocking {
         val scan = LatestScanDto("2026-09-28", "2026-09-28T10:47:00Z", "PROVISIONAL", null)

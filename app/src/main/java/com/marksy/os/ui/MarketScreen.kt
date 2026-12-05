@@ -153,7 +153,8 @@ fun MarketScreen(
                         StockDetailScreen(state = state, padding = inner, symbol = symbol, live = live, range = range, onRangeSelected = { range = it },
                             minutes = minutes, onMinutesSelected = { minutes = it },
                             mentions = mentions, onEventSelected = onEventSelected, fundamentals = fundamentals, onOpenSymbol = { onSymbolSelected(it) }, analysis = analysis, onOpenTip = { openTip = it },
-                            followed = followed, onToggleFollow = toggleFollow, repository = repository)
+                            followed = followed, onToggleFollow = toggleFollow, repository = repository,
+                            onOpenScreen = { id -> ScreenRequest.id.value = id; onTabSelected(MarketTab.WATCHLIST.name); onSymbolSelected(null) })
                     }
                 }
             }

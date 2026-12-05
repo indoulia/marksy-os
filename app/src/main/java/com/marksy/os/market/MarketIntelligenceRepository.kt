@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 
 /** Every Market screen reads through this repository, never `MarketApiClient` directly, so
  * "not configured" / network / server-error handling lives in one place. Separate from the
@@ -161,6 +164,27 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     private val followCopy: (Exception) -> MarketDataState<Nothing> = { StrategyCopy.of(it, StrategyCopy.FOLLOW_NOT_AVAILABLE) }
 
+    suspend fun sectorStrength(): MarketDataState<SectorStrengthDto> = daily("sectors") { fetch(emptyCheck = { it.sectors.isEmpty() }) { it.sectorStrength() } }
+
+    suspend fun screens(): MarketDataState<ScreensDto> = daily("screens") { fetch(emptyCheck = { it.screens.isEmpty() }) { it.screens() } }
+
+    suspend fun screen(id: String): MarketDataState<ScreenDetailDto> = daily("screen|$id") { fetch { it.screen(id) } }
+
+    suspend fun screensFor(symbol: String): MarketDataState<SymbolScreensDto> = daily("for|$symbol") { fetch { it.screensFor(symbol) } }
+
+    // These change once a day, after the close: a good answer is kept for the IST day, a failure is tried again next time.
+    private suspend fun <T : Any> daily(key: String, load: suspend () -> MarketDataState<T>): MarketDataState<T> {
+        val day = "${LocalDate.now(IST)}|"
+        @Suppress("UNCHECKED_CAST")
+        (dailyCache[day + key] as? T)?.let { return MarketDataState.Loaded(it) }
+        return load().also { state ->
+            if (state is MarketDataState.Loaded) {
+                dailyCache.keys.removeAll { !it.startsWith(day) }
+                dailyCache[day + key] = state.value
+            }
+        }
+    }
+
     private val incompleteRange = MarketDataState.Error("Pick a start and an end date")
 
     // 4b review M1: the ledger screens word a session or access failure; signed out or 401 is the existing sign-in state.
@@ -226,5 +250,8 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
         /** The last follow set the server returned (null until read); memory only, re-read on every follow screen. */
         val followed: StateFlow<Set<FollowKey>?> = _followed
         internal fun forgetFollows() { _followed.value = null }  // the state before any server read: tests and Clear All Data
+        private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+        private val dailyCache = ConcurrentHashMap<String, Any>()
+        internal fun forgetDaily() = dailyCache.clear()
     }
 }
