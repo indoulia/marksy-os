@@ -16,11 +16,12 @@ class UpstoxHoldingsSource(
         } catch (e: UpstoxAuthException) {
             HoldingsResult.SignedOut("Upstox ended the sign-in")
         } catch (e: IOException) {
-            HoldingsResult.Failed(e.message ?: "Couldn't reach Upstox")
+            HoldingsResult.Failed(UNREACHABLE)
         }
     }
 
     companion object {
+        const val UNREACHABLE = "Couldn't reach Upstox. Try again in a moment."
         private val ETF_WORD = Regex("\\bETF\\b", RegexOption.IGNORE_CASE)
 
         fun toHolding(u: UpstoxHolding): Holding? {

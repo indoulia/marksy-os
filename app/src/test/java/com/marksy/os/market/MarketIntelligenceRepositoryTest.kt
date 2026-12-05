@@ -150,8 +150,8 @@ class MarketIntelligenceRepositoryTest {
 
         val state = repository.overview()
 
-        assertTrue(state is MarketDataState.Error)
-        assertTrue((state as MarketDataState.Error).message.contains("422"))
+        // Owner 2026-12-05: a screen never shows the server's error text.
+        assertEquals(MarketDataState.Error(MarketIntelligenceRepository.LOAD_FAILED), state)
     }
 
     // 4b review M1: ledger screens show copy for 401, 403 and 404, and a signed-out reader gets the sign-in state, never raw HTTP.

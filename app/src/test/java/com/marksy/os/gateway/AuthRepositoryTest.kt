@@ -313,6 +313,17 @@ class AuthRepositoryTest {
         assertEquals(false, store.hasCredentials())
     }
 
+    // Owner 2026-12-05: the sign-in screen says what to do, never the server's text.
+    @Test
+    fun aFailedSignInIsWordedForPeople() {
+        assertEquals("Wrong username or password.", signInProblem(AuthApiException("Marksy auth returned HTTP 401: Invalid credentials.", 401)))
+        assertEquals("Too many tries. Wait a minute, then try again.", signInProblem(AuthApiException("HTTP 429", 429)))
+        assertEquals("Couldn't sign in. Check your username and password.", signInProblem(AuthApiException("HTTP 422: field required", 422)))
+        assertEquals(NO_SAVED_PASSWORD, signInProblem(AuthApiException(NO_SAVED_PASSWORD)))
+        listOf(AuthServerException("HTTP 502", 502), java.io.IOException("timeout"), AuthApiException("Marksy auth redirect refused"))
+            .forEach { assertEquals(com.marksy.os.market.PracticeCopy.UNREACHABLE, signInProblem(it)) }
+    }
+
     // 404/405 and 5xx: the route is not deployed or the server is down; 401: sign in again. Nothing is forgotten.
     @Test
     fun deleteAccountFailuresKeepTheSession() = runBlocking {

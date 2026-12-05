@@ -112,7 +112,7 @@ class LoginScreenTest {
         var signedIn = false
         compose.setContent {
             LoginScreen(
-                authRepository = repository(FixtureAuthApiClient(loginError = com.marksy.os.gateway.AuthApiException("HTTP 401: Invalid credentials."))),
+                authRepository = repository(FixtureAuthApiClient(loginError = com.marksy.os.gateway.AuthApiException("HTTP 401: Invalid credentials.", 401))),
                 padding = PaddingValues(), currentUserId = null, onSignedIn = { signedIn = true }
             )
         }
@@ -123,7 +123,8 @@ class LoginScreenTest {
         compose.waitForIdle()
 
         assert(!signedIn)
-        compose.onNodeWithText("Invalid credentials", substring = true).assertExists()
+        compose.onNodeWithText("Wrong username or password.").assertExists()
+        compose.onNodeWithText("HTTP", substring = true).assertDoesNotExist()
     }
 
     @Test
