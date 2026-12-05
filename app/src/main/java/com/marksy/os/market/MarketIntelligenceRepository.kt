@@ -147,6 +147,12 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
     suspend fun strategy(versionId: Int): MarketDataState<StrategyDetailDto> =
         fetch(copy = { StrategyCopy.of(it, StrategyCopy.NOT_AVAILABLE) }) { it.strategy(versionId) }
 
+    suspend fun strategyRecord(versionId: Int): MarketDataState<PaperRecordDto> =
+        fetch(emptyCheck = { it.days.isEmpty() }, copy = { StrategyCopy.of(it, StrategyCopy.NOT_AVAILABLE) }) { it.strategyRecord(versionId) }
+
+    suspend fun strategyRecordDay(versionId: Int, sessionDate: String): MarketDataState<PaperDayDetailDto> =
+        fetch(copy = { StrategyCopy.of(it, StrategyCopy.NOT_AVAILABLE) }) { it.strategyRecordDay(versionId, sessionDate) }
+
     suspend fun practiceFollows(): MarketDataState<List<PracticeFollowDto>> = fetch(copy = followCopy) { it.practiceFollows() }
 
     suspend fun followStrategy(versionId: Int, amount: Int): MarketDataState<PracticeFollowDto> = fetch(copy = followCopy) { it.followStrategy(versionId, amount) }
