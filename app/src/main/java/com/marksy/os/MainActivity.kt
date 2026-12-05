@@ -660,8 +660,7 @@ class MainActivity : ComponentActivity() {
                                 screenTitle.orEmpty(),
                                 color = MarksyTheme.TextPrimary,
                                 style = MarksyType.Title,
-                                maxLines = 1,
-                                softWrap = false
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                             titleNote?.let {
                                 if (!tabPage) Spacer(Modifier.width(MarksySpace.Tight))
@@ -669,7 +668,7 @@ class MainActivity : ComponentActivity() {
                                 Column(Modifier.weight(1f, fill = false)) {
                                     Text(
                                         it, color = MarksyTheme.PrimaryEmerald, style = if (tabPage) MarksyType.Lead else MarksyType.Caption,
-                                        fontWeight = FontWeight.SemiBold, maxLines = if (tabPage) 1 else 2,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         modifier = Modifier.let { m -> if (selectedTab == 1 && (!inbox || inboxFilterName == com.marksy.os.ui.InboxCapturedFilter)) m.clickable { showCaptureHealth = true } else m }
                                     )

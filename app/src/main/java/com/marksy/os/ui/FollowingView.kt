@@ -128,7 +128,7 @@ private fun FollowRow(item: FollowDto, following: Boolean, onToggle: (Boolean) -
         Column(Modifier.weight(1f)) {
             Text(
                 item.name + (item.channelName?.takeIf { it != item.name }?.let { " · $it" } ?: ""), color = MarksyTheme.TextPrimary,
-                style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis
+                style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             Text(
                 listOfNotNull(if (item.engine) "Marksy engine" else item.channelType?.let(LedgerCalls::channelType), LedgerCalls.recordText(item.headline)).joinToString(" · "),

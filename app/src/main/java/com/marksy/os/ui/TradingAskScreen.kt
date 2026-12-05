@@ -220,7 +220,7 @@ private fun StatusBadge(status: TradingAsk.Status) {
 @Composable
 private fun SymbolChip(symbol: String, onClick: (() -> Unit)? = null) {
     MarksyChip(MarksyTheme.BadgeTradingBg, onClick = onClick, onClickLabel = onClick?.let { "Open $symbol" }) {
-        Text(symbol, color = MarksyTheme.PrimaryEmerald, style = MarksyType.Meta, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(symbol, color = MarksyTheme.PrimaryEmerald, style = MarksyType.Meta, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

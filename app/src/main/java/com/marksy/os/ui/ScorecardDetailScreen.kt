@@ -181,7 +181,7 @@ private fun DetailHeader(name: String, kind: String?, following: Boolean?, onBac
     ) {
         HeaderIconBadge(Icons.Default.ChevronLeft, "Back to Trust", onBack)
         Column(Modifier.weight(1f).heightIn(min = MarksySize.Touch), verticalArrangement = Arrangement.Center) {
-            Text(name, color = MarksyTheme.TextPrimary, style = MarksyType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = MarksyTheme.TextPrimary, style = MarksyType.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis)
             kind?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         filter?.let { HeaderFilterButton(it) }
@@ -530,7 +530,7 @@ private fun RecentRow(t: LedgerTipDto, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.ListGap)
     ) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-            Text(t.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(t.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             t.direction?.let { SideBadge(it == "SELL") }
             Text("· ${LedgerCalls.day(t.firstSeenAt)}", color = MarksyTheme.TextMuted, style = MarksyType.Small, maxLines = 1)
         }
@@ -546,7 +546,7 @@ private fun CallerRow(c: CallerScorecardDto, onClick: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = MarksySize.Touch).clickable(role = Role.Button, onClickLabel = "Open ${c.name} record", onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
     ) {
-        Text(c.name, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(c.name, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(
             "${h.completed} closed" + (h.hitRatePct?.let { " · ${MarksyFormat.percent(it, 0, signed = false)} hit" } ?: ""),
             color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1

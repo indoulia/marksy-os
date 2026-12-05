@@ -462,7 +462,7 @@ private fun HoldingRow(line: PracticeHoldingLine, onOpen: () -> Unit) {
     val tone = gain?.let { amountColor(it.amount) } ?: MarksyTheme.TextMuted
     Row(Modifier.marksyRow(onOpen, "Open ${h.symbol}"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
         Column(Modifier.weight(1f)) {
-            Text(h.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(h.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${sharesText(h.quantity)} · avg ${MarksyFormat.rupees(h.averageCost.toDouble())}", color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
@@ -484,7 +484,7 @@ internal fun HoldingSheetContent(line: PracticeHoldingLine, onTrade: (TradeSide)
     val gain = PracticeGlance.gain(line)
     Column(Modifier.fillMaxWidth().padding(horizontal = MarksySpace.Gutter).padding(bottom = MarksySpace.Gutter), verticalArrangement = Arrangement.spacedBy(MarksySpace.CardPadding)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Text(h.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(h.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Heading, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             VerdictPill(gain?.let(PracticeGlance::holdingPill) ?: Verdict("No price yet", TrackTone.MUTED))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
@@ -581,7 +581,7 @@ private fun OrderRow(o: PracticeOrderDto, now: Instant, onCancel: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             MarksyIconDisc(orderIcon(o), trackColor(tone), toneFill(tone), size = MarksySize.Avatar, iconSize = MarksySize.IconSmall)
             Column(Modifier.weight(1f)) {
-                Text(title, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(orderLine(o, now), color = MarksyTheme.TextSecondary, style = MarksyType.Meta)
             }
             if (o.pending && at(o.fillDueAt)?.isAfter(now) == true) TapText("Cancel", MarksyTheme.TextPrimary, onCancel, description = "Cancel $title", pill = true)

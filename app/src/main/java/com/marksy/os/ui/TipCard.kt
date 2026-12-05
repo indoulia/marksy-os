@@ -239,7 +239,7 @@ internal fun TipHeader(m: TipCardModel, onTrade: (TradeIntent) -> Unit, impliedS
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-                Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 SideBadge(m.sell)
                 // A status the list already states (Open's "Active", a fold's own name) is left off the card.
                 TipTrack.shownStatus(m.status, impliedStatus)?.let { Text(it, color = trackColor(m.statusTone), style = MarksyType.Meta, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -266,7 +266,7 @@ internal fun AlsoRows(t: LedgerTipDto, rows: List<AlsoTippedDto>, onRow: (AlsoTi
             val ret = TipTrack.alsoReturn(o)
             Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Day by day") { onRow(o) }.padding(vertical = MarksySpace.Inner)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(TipTrack.alsoSource(t, o), color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(TipTrack.alsoSource(t, o), color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     TipTrack.percent(ret)?.let { Text(it, color = trackColor(TipTrack.returnTone(ret)), style = MarksyType.Small, fontWeight = FontWeight.Bold) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

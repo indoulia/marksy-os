@@ -76,7 +76,7 @@ private fun CallGroup(
             Column(Modifier.weight(1f)) {
                 Text(
                     name + (kind?.let { " · $it" } ?: ""), color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 Text(LedgerCalls.recordText(record), color = MarksyTheme.TextSecondary, style = MarksyType.Caption, maxLines = 1)
             }

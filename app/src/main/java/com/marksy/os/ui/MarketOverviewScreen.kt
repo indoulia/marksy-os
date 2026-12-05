@@ -1,6 +1,7 @@
 package com.marksy.os.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -125,7 +126,7 @@ private fun MoversCard(title: String, sets: Map<String, List<Mover>>, onOpen: ((
                     Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable { onOpen(m.symbol) } else Modifier).padding(vertical = MarksySpace.Inner),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
                 ) {
-                    Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     m.price?.let { Text(MarksyFormat.rupees(it), color = MarksyTheme.TextPrimary, style = MarksyType.Body, maxLines = 1) }
                     m.change?.let { c ->
                         Box(Modifier.width(MarksySize.MoverBar * (kotlin.math.abs(c) / MOVE_FOR_FULL_BAR).coerceAtMost(1.0).toFloat()).height(MarksySize.Bar).clip(MarksyShape.Badge).background(tint))
@@ -161,7 +162,7 @@ private fun MarksyPicksCard(repository: com.marksy.os.market.MarketIntelligenceR
             MarksyDivider()
             Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Open ${p.symbol} tip") { onOpenTip(m) }, verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-                    Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(pickMeta(p), color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, modifier = Modifier.weight(1f))
                     m.trade?.let { t -> MarksyButton(if (t.side == TradeSide.SELL) "Sell" else "Buy", { onTrade(t) }) }
                 }

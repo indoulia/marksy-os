@@ -196,7 +196,7 @@ fun MarksyCardHeader(
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
         icon?.let { Icon(it, contentDescription = null, tint = iconTint, modifier = Modifier.size(MarksySize.Icon)) }
-        Text(title, color = titleColor, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(title, color = titleColor, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing?.invoke()
     }
 }
@@ -496,7 +496,7 @@ internal fun Pill(
             color = when { selected -> MarksyTheme.OnAccent; enabled -> MarksyTheme.TextPrimary; else -> MarksyTheme.TextMuted },
             style = if (compact) MarksyType.Caption else MarksyType.Small,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1
+            maxLines = 2, overflow = TextOverflow.Ellipsis
         )
         count?.let { CountBadge(it, selected) }
     }
@@ -585,7 +585,7 @@ internal fun ComparisonBar(
         modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
     ) {
-        Text(label, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(MarksySize.ColumnLabel))
+        Text(label, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(MarksySize.ColumnLabel))
         Canvas(Modifier.weight(1f).height(MarksySize.BarThick)) {
             val r = size.height / 2
             drawRoundRect(MarksyTheme.SurfaceHigh, cornerRadius = CornerRadius(r))

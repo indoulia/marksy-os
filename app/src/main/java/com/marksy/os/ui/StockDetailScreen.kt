@@ -117,7 +117,7 @@ fun StockDetailScreen(
             item { SectionLabel("In your notifications") }
             items(mentions.take(5), key = { "mention-${it.id}" }) { e ->
                 MarksyRowCard(onClick = { onEventSelected(e) }) {
-                    Text(e.title.ifBlank { e.sourceName }, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Medium, maxLines = 1)
+                    Text(e.title.ifBlank { e.sourceName }, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(e.body, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2)
                     Text("${e.sourceName} · ${MarksyFormat.dayTime(at(e.postedAt))}", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
                 }
