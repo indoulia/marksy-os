@@ -497,7 +497,7 @@ private fun EarlierList(
                 headerDrag.fillMaxWidth().clickable(enabled = stack.threads.size > STACK_VISIBLE) { onToggle(key) }.padding(vertical = MarksySpace.Gap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.alpha(0.8f)) { SourceIcon(style, MarksySize.IconLarge, MarksySize.IconSmall) }
+                Box(Modifier.alpha(MarksyAlpha.Strong)) { SourceIcon(style, MarksySize.IconLarge, MarksySize.IconSmall) }
                 Spacer(Modifier.width(MarksySpace.Gap))
                 Text(
                     "${stack.label} · ${stack.threads.size}", color = MarksyTheme.TextSecondary, style = MarksyType.Small, fontWeight = FontWeight.Medium,

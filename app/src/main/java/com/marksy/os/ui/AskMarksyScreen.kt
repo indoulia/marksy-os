@@ -248,7 +248,7 @@ internal fun Greeting(compact: Boolean, subtitle: String = "Ask about notificati
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(orb).scale(orbScale)) {
             Box(
                 Modifier.size(orb).clip(CircleShape)
-                    .background(Brush.radialGradient(listOf(MarksyTheme.PrimaryEmerald.copy(alpha = .25f), MarksyTheme.SecondaryCyan.copy(alpha = .06f), Color.Transparent)))
+                    .background(Brush.radialGradient(listOf(MarksyTheme.PrimaryEmerald.copy(alpha = MarksyAlpha.Fill), MarksyTheme.SecondaryCyan.copy(alpha = MarksyAlpha.Wash), Color.Transparent)))
             )
             Box(
                 Modifier.size(orb * 0.7f).clip(CircleShape)

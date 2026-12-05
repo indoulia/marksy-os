@@ -81,7 +81,7 @@ private fun Modifier.scrollbar(state: ScrollState): Modifier = drawWithContent {
     val top = (viewport - thumb) * state.value / max
     val width = MarksyDraw.Tick.toPx()
     drawRoundRect(
-        color = MarksyTheme.PrimaryEmerald.copy(alpha = 0.7f),
+        color = MarksyTheme.PrimaryEmerald.copy(alpha = MarksyAlpha.Strong),
         topLeft = Offset(size.width - width, top),
         size = Size(width, thumb),
         cornerRadius = CornerRadius(width / 2)

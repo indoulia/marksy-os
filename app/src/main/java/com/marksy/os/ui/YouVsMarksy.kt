@@ -59,7 +59,6 @@ import com.marksy.os.practice.PracticeChargeCopy
 import com.marksy.os.practice.PracticeCompareStore
 import com.marksy.os.practice.TradingModeStore
 
-private const val EARLY_ALPHA = 0.45f
 
 internal enum class CompareMenu { AMOUNT, PERIOD }
 
@@ -197,7 +196,7 @@ private fun CompareLines(chart: CompareChart, colors: Map<String, Color>, descri
         // You last, so your line sits on top.
         chart.lines.asReversed().forEach { cl ->
             val base = colors[cl.line.key] ?: MarksyTheme.TextSecondary
-            val color = if (YouVsMarksyView.greyed(cl.line)) base.copy(alpha = EARLY_ALPHA) else base
+            val color = if (YouVsMarksyView.greyed(cl.line)) base.copy(alpha = MarksyAlpha.Half) else base
             val you = cl.line.kind == PracticeCompareLine.YOU
             val pts = cl.points.map(::at)
             if (pts.size > 1) drawPath(
@@ -223,7 +222,7 @@ private fun CompareRow(l: PracticeCompareLine, color: Color, open: Boolean, onTo
         verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-            Box(Modifier.size(MarksySize.StepDot).clip(CircleShape).background(if (greyed) color.copy(alpha = EARLY_ALPHA) else color))
+            Box(Modifier.size(MarksySize.StepDot).clip(CircleShape).background(if (greyed) color.copy(alpha = MarksyAlpha.Half) else color))
             Text(
                 l.label, color = if (greyed) MarksyTheme.TextSecondary else MarksyTheme.TextPrimary, style = MarksyType.Subhead,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)

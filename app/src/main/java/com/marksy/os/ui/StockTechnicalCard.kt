@@ -40,7 +40,7 @@ internal fun TechnicalCard(daily: List<Candle>, lastPrice: Double?) {
             Text("as of ${ChartAxis.readout(com.marksy.os.upstox.ChartRange.Y1, rating.asOf)} close", color = MarksyTheme.TextMuted, style = MarksyType.Caption)
         })
         Box(
-            Modifier.fillMaxWidth().clip(MarksyShape.Panel).background(rating.trend.color().copy(alpha = .18f)).padding(vertical = MarksySpace.Gap),
+            Modifier.fillMaxWidth().clip(MarksyShape.Panel).background(rating.trend.color().copy(alpha = MarksyAlpha.Wash)).padding(vertical = MarksySpace.Gap),
             contentAlignment = Alignment.Center
         ) { Text(rating.trend.label.uppercase(), color = rating.trend.color(), style = MarksyType.Subhead, fontWeight = FontWeight.Bold) }
         SignalGroup("Moving averages", rating.movingAverages, movingAverages = true)

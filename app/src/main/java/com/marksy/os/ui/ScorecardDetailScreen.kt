@@ -54,7 +54,6 @@ import com.marksy.os.market.SourceAgainstIndexDto
 import com.marksy.os.market.TopSymbolDto
 
 private const val RECENT_PREVIEW = 5
-private const val NOW_ALPHA = .45f
 // Narrower than this the "not scored yet" label would wrap to a column of letters.
 private const val UNSCORED_LABEL_SHARE = .2f
 
@@ -338,7 +337,7 @@ private fun HitRateBand(d: ScorecardDetailDto) {
             val span = size.width - h
             drawLine(MarksyTheme.SurfaceRaised, Offset(r, mid), Offset(size.width - r, mid), h, StrokeCap.Round)
             if (bar != null) {
-                drawLine(MarksyTheme.Positive.copy(alpha = .35f), Offset(r + span * bar.low, mid), Offset(r + span * bar.high, mid), h, StrokeCap.Round)
+                drawLine(MarksyTheme.Positive.copy(alpha = MarksyAlpha.Soft), Offset(r + span * bar.low, mid), Offset(r + span * bar.high, mid), h, StrokeCap.Round)
                 bar.marker?.let { m -> (r + span * m).let { x -> drawLine(MarksyTheme.TextPrimary, Offset(x, 0f), Offset(x, size.height), MarksyDraw.Tick.toPx(), StrokeCap.Round) } }
             } else if (t.minimumCompleted > 0) {
                 val done = (t.completed.toFloat() / t.minimumCompleted).coerceIn(0f, 1f)
@@ -400,7 +399,7 @@ private fun TrustOverTimeCard(
     MarksyCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             Caption("TRUST OVER TIME", Modifier.weight(1f))
-            line.now?.let { LegendLine(tint.copy(alpha = NOW_ALPHA), dashed = true, "now $it") }
+            line.now?.let { LegendLine(tint.copy(alpha = MarksyAlpha.Half), dashed = true, "now $it") }
             MarksyInfoButton(how, { how = !how }, "trust over time")
         }
         if (how) MarksyInfoNote(listOf(null to "Trust is re-scored each time a tip closes, from this period's closed tips so far. Grey until $need have closed; the faint line is the score now."))
@@ -432,7 +431,7 @@ private fun TrustChart(line: ScorecardGraphics.TrustLine, tint: Color, series: L
                     line.now?.let { now ->
                         val ny = y(1 - now.coerceIn(0, 100) / 100f)
                         drawLine(
-                            tint.copy(alpha = NOW_ALPHA), Offset(greyEnd, ny), Offset(size.width, ny), MarksyDraw.Hairline.toPx(),
+                            tint.copy(alpha = MarksyAlpha.Half), Offset(greyEnd, ny), Offset(size.width, ny), MarksyDraw.Hairline.toPx(),
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dash.toPx(), MarksyDraw.DashGap.toPx()))
                         )
                     }

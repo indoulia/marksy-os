@@ -52,7 +52,7 @@ internal fun trackColor(tone: TrackTone): Color = when (tone) {
  */
 @Composable
 internal fun PriceTrackView(track: PriceTrack, modifier: Modifier = Modifier, backdrop: Color = MarksyTheme.Surface, large: Boolean = false, block: Boolean = true) {
-    Column(modifier.fillMaxWidth().alpha(if (track.muted) 0.6f else 1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+    Column(modifier.fillMaxWidth().alpha(if (track.muted) MarksyAlpha.Half else 1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
         if (track.hasBar) {
             TrackBar(track, backdrop, large, Modifier.fillMaxWidth().height(if (large) MarksySize.PriceTrackLarge else MarksySize.PriceTrack))
             Row(Modifier.fillMaxWidth()) {

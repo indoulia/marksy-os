@@ -141,7 +141,7 @@ internal fun PriceChart(
         if (showVolume) candles.forEachIndexed { i, c ->
             val bh = volumeBand * (c.volume.toFloat() / maxVolume)
             val bw = if (candleMode) (slot * .7f).coerceAtLeast(1f) else (w / closes.size * .7f).coerceAtLeast(1f)
-            drawRect((if (c.close >= c.open) up else down).copy(alpha = .35f), topLeft = Offset(x(i) - bw / 2, plot - bh), size = Size(bw, bh))
+            drawRect((if (c.close >= c.open) up else down).copy(alpha = MarksyAlpha.Soft), topLeft = Offset(x(i) - bw / 2, plot - bh), size = Size(bw, bh))
         }
         reference?.let { r ->
             drawLine(MarksyTheme.TextMuted, Offset(0f, y(r)), Offset(w, y(r)), MarksyDraw.Hairline.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
@@ -149,7 +149,7 @@ internal fun PriceChart(
         levels.forEach { (name, v) ->
             if (v < lo || v > hi) return@forEach
             val tint = when (name) { "Target" -> MarksyTheme.Positive; "Stop" -> MarksyTheme.Negative; else -> MarksyTheme.TextSecondary }
-            drawLine(tint.copy(alpha = .8f), Offset(0f, y(v)), Offset(w, y(v)), MarksyDraw.Hairline.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f)))
+            drawLine(tint.copy(alpha = MarksyAlpha.Strong), Offset(0f, y(v)), Offset(w, y(v)), MarksyDraw.Hairline.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f)))
             val label = measurer.measure("$name ${ChartAxis.price(v, step)}", labelStyle.copy(color = tint))
             drawText(label, topLeft = Offset(MarksySpace.Tight.toPx(), (y(v) - label.size.height - MarksyDraw.Hairline.toPx()).coerceIn(0f, h - label.size.height)))
         }
@@ -164,7 +164,7 @@ internal fun PriceChart(
         } else {
             val line = Path().apply { closes.forEachIndexed { i, v -> if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v)) } }
             val fill = Path().apply { addPath(line); lineTo(w, h); lineTo(0f, h); close() }
-            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = .25f), Color.Transparent), endY = h))
+            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = MarksyAlpha.Fill), Color.Transparent), endY = h))
             drawPath(line, color, style = Stroke(width = MarksyDraw.Line.toPx(), cap = StrokeCap.Round))
         }
         overlays.forEach { o ->

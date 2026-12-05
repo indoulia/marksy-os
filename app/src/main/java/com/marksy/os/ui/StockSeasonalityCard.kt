@@ -29,8 +29,8 @@ private const val RECENT_YEARS = 12
 
 private fun heat(v: Double?): Color = when {
     v == null -> Color.Transparent
-    v >= 0 -> MarksyTheme.Positive.copy(alpha = .15f + (abs(v) / 20).coerceAtMost(1.0).toFloat() * .6f)
-    else -> MarksyTheme.Negative.copy(alpha = .15f + (abs(v) / 20).coerceAtMost(1.0).toFloat() * .6f)
+    v >= 0 -> MarksyTheme.heat(MarksyTheme.Positive, (abs(v) / 20).coerceAtMost(1.0).toFloat())
+    else -> MarksyTheme.heat(MarksyTheme.Negative, (abs(v) / 20).coerceAtMost(1.0).toFloat())
 }
 
 private fun signed(v: Double) = MarksyFormat.percent(v)

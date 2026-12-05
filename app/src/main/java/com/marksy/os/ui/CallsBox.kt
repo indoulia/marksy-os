@@ -114,8 +114,8 @@ internal fun ProgressBar(stop: Double, entry: Double, target: Double, price: Dou
     Column(Modifier.fillMaxWidth().padding(top = MarksySpace.Gap)) {
         Canvas(Modifier.fillMaxWidth().height(MarksySize.Strip)) {
             val mid = size.height / 2
-            drawLine(MarksyTheme.Negative.copy(alpha = .5f), Offset(0f, mid), Offset(size.width * at(entry), mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
-            drawLine(MarksyTheme.PrimaryEmerald.copy(alpha = .5f), Offset(size.width * at(entry), mid), Offset(size.width, mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
+            drawLine(MarksyTheme.Negative.copy(alpha = MarksyAlpha.Half), Offset(0f, mid), Offset(size.width * at(entry), mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
+            drawLine(MarksyTheme.PrimaryEmerald.copy(alpha = MarksyAlpha.Half), Offset(size.width * at(entry), mid), Offset(size.width, mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
             drawLine(MarksyTheme.TextSecondary, Offset(size.width * at(entry), 0f), Offset(size.width * at(entry), size.height), MarksyDraw.Hairline.toPx())
             price?.let { drawCircle(MarksyTheme.TextPrimary, MarksyDraw.Marker.toPx(), Offset(size.width * at(it), mid)) }
         }

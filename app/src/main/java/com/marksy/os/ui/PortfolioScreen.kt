@@ -380,7 +380,7 @@ private fun PnlBox(title: String, pnl: Double?, pct: Double?, selected: Boolean,
     }
 }
 
-private val SliceColors = listOf(MarksyTheme.BlueFinance, MarksyTheme.EmailBlue, MarksyTheme.BlueFinance.copy(alpha = .6f), MarksyTheme.BlueFinance.copy(alpha = .35f))
+private val SliceColors = listOf(MarksyTheme.BlueFinance, MarksyTheme.EmailBlue, MarksyTheme.BlueFinance.copy(alpha = MarksyAlpha.Half), MarksyTheme.BlueFinance.copy(alpha = MarksyAlpha.Soft))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -591,7 +591,7 @@ private fun HoldingLine(
             // Full width is 25% of the portfolio.
             Box(
                 Modifier.padding(top = MarksySpace.Inner).fillMaxWidth((r.weightPct / 25).coerceIn(0.0, 1.0).toFloat()).height(MarksyDraw.Line)
-                    .clip(MarksyShape.Badge).background(MarksyTheme.BlueFinance.copy(alpha = .6f))
+                    .clip(MarksyShape.Badge).background(MarksyTheme.BlueFinance.copy(alpha = MarksyAlpha.Half))
             )
         } else {
             HoldingDetail(r, period, onOpen, onAlert, onToggle)

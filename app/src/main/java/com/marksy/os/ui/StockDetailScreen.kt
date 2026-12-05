@@ -310,7 +310,7 @@ private fun VolumeTrend(daily: List<Candle>, average: Long?) {
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                     Text(if (c.volume >= 10_000_000) MarksyFormat.number(c.volume / 1e7, 1) + "Cr" else if (c.volume >= 100_000) "${c.volume / 100_000}L" else count(c.volume), color = MarksyTheme.TextSecondary, style = MarksyType.Caption, maxLines = 1)
                     Box(Modifier.fillMaxWidth(.7f).fillMaxHeight((c.volume / peak * .6).toFloat().coerceAtLeast(.02f)).clip(MarksyShape.BarTop)
-                        .background(if (above) MarksyTheme.Positive.copy(alpha = .8f) else MarksyTheme.TextMuted.copy(alpha = .5f)))
+                        .background(if (above) MarksyTheme.Positive.copy(alpha = MarksyAlpha.Strong) else MarksyTheme.TextMuted.copy(alpha = MarksyAlpha.Half)))
                     Text(MarksyFormat.day(at(c.time).toLocalDate()), color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1)
                 }
             }
@@ -383,13 +383,13 @@ private fun DepthSide(title: String, levels: List<DepthLevel>, tint: Color, sell
     Column(modifier) {
         Text(title, color = tint, style = MarksyType.Small, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().padding(top = MarksySpace.Hair, bottom = MarksySpace.Hair)) { cells("Qty", "Orders", "Price", MarksyTheme.TextMuted, MarksyTheme.TextMuted, MarksyType.Caption) }
-        Box(Modifier.fillMaxWidth().height(MarksySpace.Border).background(tint.copy(alpha = .5f)))
+        Box(Modifier.fillMaxWidth().height(MarksySpace.Border).background(tint.copy(alpha = MarksyAlpha.Half)))
         levels.take(5).forEach { l ->
             Box(Modifier.fillMaxWidth().padding(top = MarksySpace.Tight).height(MarksySize.TableRow), contentAlignment = Alignment.CenterStart) {
                 // The bar grows from the centre of the book, so the two sides read against each other.
                 Box(
                     Modifier.align(if (sell) Alignment.CenterStart else Alignment.CenterEnd)
-                        .fillMaxWidth((l.quantity.toFloat() / deepest).coerceIn(0f, 1f)).fillMaxHeight().background(tint.copy(alpha = .12f))
+                        .fillMaxWidth((l.quantity.toFloat() / deepest).coerceIn(0f, 1f)).fillMaxHeight().background(tint.copy(alpha = MarksyAlpha.Wash))
                 )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     cells(count(l.quantity), l.orders.toString(), money(l.price), MarksyTheme.TextPrimary, tint, MarksyType.Small)

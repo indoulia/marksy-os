@@ -143,4 +143,4 @@ fun CalendarScreen(
 // Busier days get a stronger bubble so heavy days stand out at a glance.
 private fun heatColor(count: Int, maxCount: Int): Color =
     if (count <= 0 || maxCount <= 0) Color.Transparent
-    else MarksyTheme.PrimaryEmerald.copy(alpha = 0.12f + 0.48f * count / maxCount)
+    else MarksyTheme.heat(MarksyTheme.PrimaryEmerald, count.toFloat() / maxCount)
