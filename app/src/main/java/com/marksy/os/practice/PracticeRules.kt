@@ -2,6 +2,8 @@ package com.marksy.os.practice
 
 import com.marksy.os.MarksyFormat
 import com.marksy.os.market.PracticeAccountDto
+import com.marksy.os.market.PracticeChargeRates
+import com.marksy.os.market.PracticeCostParts
 import com.marksy.os.market.PracticeHoldingDto
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.market.PracticeQuote
@@ -150,17 +152,54 @@ object PracticeBookCopy {
     private fun rupees(v: BigDecimal) = MarksyFormat.rupees(v.toDouble())
 }
 
-data class PracticeEstimate(val tradedValue: BigDecimal, val cost: BigDecimal, val total: BigDecimal)
+/** [parts] is null on the old flat rate, which has none. */
+data class PracticeEstimate(val tradedValue: BigDecimal, val cost: BigDecimal, val total: BigDecimal, val parts: PracticeCostParts? = null)
 
 object PracticeCost {
+    /** The flat rate a side, for a server that sends no [PracticeChargeRates]. */
     val RATE_PER_SIDE = BigDecimal("0.00225")
+    private val PAISE_ZERO = BigDecimal.ZERO.setScale(2)
 
-    /** The server's arithmetic: value and cost each rounded half up to the paisa; a buy pays the cost, a sell gives it up. */
-    fun estimate(price: BigDecimal, quantity: Int, side: TradeSide, ratePerSide: BigDecimal = RATE_PER_SIDE): PracticeEstimate {
+    /**
+     * The server's arithmetic: the value rounded half up to the paisa, then its [rates] part by part (or the flat
+     * [ratePerSide] when there are none); a buy pays the cost, a sell gives it up.
+     */
+    fun estimate(price: BigDecimal, quantity: Int, side: TradeSide, ratePerSide: BigDecimal = RATE_PER_SIDE, rates: PracticeChargeRates? = null): PracticeEstimate {
         val value = (price * BigDecimal(quantity)).setScale(2, RoundingMode.HALF_UP)
-        val cost = (value * ratePerSide).setScale(2, RoundingMode.HALF_UP)
-        return PracticeEstimate(value, cost, if (side == TradeSide.BUY) value + cost else value - cost)
+        val parts = rates?.let { charge(it, side, value) }
+        val cost = parts?.total ?: (value * ratePerSide).setScale(2, RoundingMode.HALF_UP)
+        return PracticeEstimate(value, cost, if (side == TradeSide.BUY) value + cost else value - cost, parts)
     }
+
+    /** marksy-api fill_charge_parts: each part rounded half up to the paisa on its own; the DP charge on a sale only. */
+    fun charge(rates: PracticeChargeRates, side: TradeSide, value: BigDecimal): PracticeCostParts {
+        val parts = LinkedHashMap<String, BigDecimal>()
+        (if (side == TradeSide.BUY) rates.buy else rates.sell).forEach { (name, rate) -> parts[name] = (value * rate).setScale(2, RoundingMode.HALF_UP) }
+        parts[DP] = if (side == TradeSide.SELL) rates.dpInr.setScale(2, RoundingMode.HALF_UP) else PAISE_ZERO
+        return PracticeCostParts(parts)
+    }
+
+    const val DP = "dpInr"
+}
+
+/** A charge in pills, by its parts' plain names; the server's part names are kept as sent. */
+object PracticeChargeCopy {
+    private val LABELS = mapOf(
+        "brokerInr" to "Broker", "sttInr" to "STT", "exchangeSebiInr" to "Exchange & SEBI", "gstInr" to "GST", "stampInr" to "Stamp",
+        "slippageInr" to "Price slip", PracticeCost.DP to "DP", "fundInr" to "Fund fee"
+    )
+
+    /** "DP ₹15.93", "STT ₹10": biggest first, ₹0 parts left out; [paise] for one order, whole rupees for a period's total. */
+    fun pills(parts: PracticeCostParts?, paise: Boolean): List<String> = parts?.parts.orEmpty().entries
+        .mapNotNull { (name, v) -> LABELS[name]?.let { it to (if (paise) v.setScale(2, RoundingMode.HALF_UP) else v.setScale(0, RoundingMode.HALF_UP)) } }
+        .filter { (_, v) -> v.signum() != 0 }
+        .sortedByDescending { it.second }
+        .map { (label, v) -> "$label ${rupees(v)}" }
+
+    fun total(cost: BigDecimal): String = "Charges ${rupees(cost.setScale(2, RoundingMode.HALF_UP))}"
+
+    // ₹10 for a whole rupee, ₹1.50 otherwise.
+    private fun rupees(v: BigDecimal): String = MarksyFormat.rupees(v.toDouble(), if (v.stripTrailingZeros().scale() <= 0) 0 else 2)
 }
 
 data class PracticeHoldingLine(val holding: PracticeHoldingDto, val price: BigDecimal?, val live: Boolean, val value: BigDecimal, val gain: BigDecimal)

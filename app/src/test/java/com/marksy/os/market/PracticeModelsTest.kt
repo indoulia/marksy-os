@@ -29,6 +29,38 @@ class PracticeModelsTest {
     }
 
     @Test
+    fun theAccountCarriesTheRealCostRatesAndAnOldServerNone() {
+        val json = JSONObject(
+            """{"startingCash": "100000.00", "cash": "100000.00", "reservedCash": "0.00", "availableCash": "100000.00",
+               "holdingsValue": "0.00", "totalValue": "100000.00", "totalCostPaid": "0.00", "realisedPnl": "0.00",
+               "unrealisedPnl": "0.00", "pendingOrders": 0, "costRatePerSide": "0.00225", "resetAt": null,
+               "chargeRates": {"buy": {"brokerInr": "0.0", "sttInr": "0.001", "stampInr": "0.00015", "gstInr": "5.706E-6"},
+                               "sell": {"sttInr": "0.001", "stampInr": "0.0"}, "dpInr": "15.93"}}"""
+        )
+        val rates = PracticeAccountDto.parse(json).chargeRates!!
+        assertEquals(BigDecimal("0.00015"), rates.buy["stampInr"])
+        assertEquals(BigDecimal("5.706E-6"), rates.buy["gstInr"])
+        assertEquals(BigDecimal("0.001"), rates.sell["sttInr"])
+        assertEquals(BigDecimal("15.93"), rates.dpInr)
+        json.remove("chargeRates")
+        assertNull(PracticeAccountDto.parse(json).chargeRates)
+    }
+
+    @Test
+    fun aFillsChargePartsStayExactAndAreNullWhenNotSent() {
+        val base = """"orderId": "19", "symbol": "INFY", "side": "SELL", "quantity": 10, "status": "FILLED", "fillRule": "",
+               "tradedValue": "1100.00", "cost": "17.40""""
+        val o = PracticeOrderDto.parse(JSONObject(
+            """{$base, "chargeParts": {"brokerInr": "0.00", "sttInr": "1.10", "exchangeSebiInr": "0.03", "gstInr": "0.01",
+               "stampInr": "0.00", "slippageInr": "0.33", "dpInr": "15.93", "fundInr": "0.00"}}"""
+        ))
+        assertEquals(BigDecimal("15.93"), o.chargeParts!!.parts["dpInr"])
+        assertEquals(BigDecimal("17.40"), o.chargeParts!!.total)
+        assertNull(PracticeOrderDto.parse(JSONObject("{$base, \"chargeParts\": null}")).chargeParts)
+        assertNull(PracticeOrderDto.parse(JSONObject("{$base}")).chargeParts)
+    }
+
+    @Test
     fun aMissingAmountIsAnErrorNeverAZero() {
         assertThrows(JSONException::class.java) { PracticeAccountDto.parse(JSONObject("""{"startingCash": "100000.00"}""")) }
     }

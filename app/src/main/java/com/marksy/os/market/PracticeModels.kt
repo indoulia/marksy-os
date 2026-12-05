@@ -16,15 +16,46 @@ data class PracticeAccountDto(
     val holdingsValue: BigDecimal, val totalValue: BigDecimal, val totalCostPaid: BigDecimal, val realisedPnl: BigDecimal,
     val unrealisedPnl: BigDecimal, val pendingOrders: Int, val costRatePerSide: BigDecimal, val resetAt: String?,
     /** Set aside for followed strategies; zero from a server without follows. */
-    val followedCash: BigDecimal = BigDecimal.ZERO
+    val followedCash: BigDecimal = BigDecimal.ZERO,
+    /** How fills are charged now; null from a server that still charges [costRatePerSide] flat. */
+    val chargeRates: PracticeChargeRates? = null
 ) {
     companion object {
         fun parse(json: JSONObject) = PracticeAccountDto(
             json.decimal("startingCash"), json.decimal("cash"), json.decimal("reservedCash"), json.decimal("availableCash"),
             json.decimal("holdingsValue"), json.decimal("totalValue"), json.decimal("totalCostPaid"), json.decimal("realisedPnl"),
             json.decimal("unrealisedPnl"), json.intOrNull("pendingOrders") ?: 0, json.decimal("costRatePerSide"), json.textOrNull("resetAt"),
-            json.decimalOrNull("followedCash") ?: BigDecimal.ZERO
+            json.decimalOrNull("followedCash") ?: BigDecimal.ZERO, PracticeChargeRates.parse(json.optJSONObject("chargeRates"))
         )
+    }
+}
+
+/** Where a charge went, by the server's part names (sttInr, stampInr, dpInr, …); the parts add up to the charge. */
+data class PracticeCostParts(val parts: Map<String, BigDecimal>) {
+    val total: BigDecimal get() = parts.values.fold(BigDecimal.ZERO, BigDecimal::add)
+
+    companion object {
+        /** Null when absent, or when any part is not a number (the server then could not split the charge). */
+        fun parse(json: JSONObject?): PracticeCostParts? {
+            if (json == null) return null
+            val parts = LinkedHashMap<String, BigDecimal>()
+            for (name in json.keys()) parts[name] = json.decimalOrNull(name) ?: return null
+            return PracticeCostParts(parts)
+        }
+    }
+}
+
+/** docs/practice-mode.md "Cost rule": each part is its rate times the traded value, to the paisa, plus [dpInr] on a sale. */
+data class PracticeChargeRates(val buy: Map<String, BigDecimal>, val sell: Map<String, BigDecimal>, val dpInr: BigDecimal) {
+    companion object {
+        fun parse(json: JSONObject?): PracticeChargeRates? {
+            if (json == null) return null
+            return PracticeChargeRates(
+                PracticeCostParts.parse(json.optJSONObject("buy"))?.parts ?: return null,
+                PracticeCostParts.parse(json.optJSONObject("sell"))?.parts ?: return null,
+                json.decimalOrNull("dpInr") ?: return null
+            )
+        }
     }
 }
 
@@ -48,7 +79,9 @@ data class PracticeOrderDto(
     val orderId: String, val symbol: String, val side: String, val quantity: Int, val status: String,
     val placedAt: String?, val fillDueAt: String?, val fillRule: String, val quoteCheck: String?, val referencePrice: BigDecimal?,
     val filledAt: String?, val fillPrice: BigDecimal?, val fillBasis: String?, val tradedValue: BigDecimal?, val cost: BigDecimal?,
-    val realisedPnl: BigDecimal?, val rejectReason: String?, val cancelledAt: String?
+    val realisedPnl: BigDecimal?, val rejectReason: String?, val cancelledAt: String?,
+    /** The fill's charge by part; null unfilled, from an older server, or when the server could not split it. */
+    val chargeParts: PracticeCostParts? = null
 ) {
     val pending: Boolean get() = status == PENDING
     val filled: Boolean get() = status == FILLED
@@ -67,7 +100,7 @@ data class PracticeOrderDto(
             if (json.isNull("fillRule")) "" else json.optString("fillRule"),
             json.textOrNull("quoteCheck"), json.decimalOrNull("referencePrice"), json.textOrNull("filledAt"), json.decimalOrNull("fillPrice"),
             json.textOrNull("fillBasis"), json.decimalOrNull("tradedValue"), json.decimalOrNull("cost"), json.decimalOrNull("realisedPnl"),
-            json.textOrNull("rejectReason"), json.textOrNull("cancelledAt")
+            json.textOrNull("rejectReason"), json.textOrNull("cancelledAt"), PracticeCostParts.parse(json.optJSONObject("chargeParts"))
         )
     }
 }

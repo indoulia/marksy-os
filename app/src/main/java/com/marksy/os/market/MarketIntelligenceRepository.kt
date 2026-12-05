@@ -135,6 +135,8 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?) {
 
     suspend fun cancelPracticeOrder(orderId: String): MarketDataState<PracticeOrderDto> = fetch(practice = true) { it.cancelPracticeOrder(orderId) }
 
+    suspend fun practiceCompare(amount: Int, period: String): MarketDataState<PracticeCompareDto> = fetch(practice = true) { it.practiceCompare(amount, period) }
+
     suspend fun resetPractice(): MarketDataState<PracticeAccountDto> = fetch(practice = true) { it.resetPractice() }
 
     suspend fun ruleBacktest(request: RuleBacktestRequest): MarketDataState<RuleBacktestDto> = fetch(backtest = true) { it.ruleBacktest(request) }
