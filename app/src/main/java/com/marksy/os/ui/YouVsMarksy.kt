@@ -226,7 +226,7 @@ private fun CompareRow(l: PracticeCompareLine, color: Color, open: Boolean, onTo
             Box(Modifier.size(MarksySize.StepDot).clip(CircleShape).background(if (greyed) color.copy(alpha = EARLY_ALPHA) else color))
             Text(
                 l.label, color = if (greyed) MarksyTheme.TextSecondary else MarksyTheme.TextPrimary, style = MarksyType.Subhead,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
             VerdictPill(YouVsMarksyView.keptPct(l), small = true)
             Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = MarksyTheme.TextMuted, modifier = Modifier.size(MarksySize.IconSmall))
