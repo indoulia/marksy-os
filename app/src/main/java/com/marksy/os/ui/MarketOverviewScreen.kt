@@ -62,9 +62,15 @@ internal fun MarketOverviewScreen(
         else -> "Data: Marksy · feed status unknown"
     }
 
+    // Loaded here, not in its item, so scrolling back never blanks the card; any failure hides it.
+    val sectors by produceState<com.marksy.os.market.SectorStrengthDto?>(null, repository) {
+        value = (repository?.sectorStrength() as? MarketDataState.Loaded)?.value
+    }
+
     MarksyList(Modifier.background(MarksyTheme.Background), bottom = padding.calculateBottomPadding()) {
         item(key = "pulse") { MarketPulseCard(market, live, collapsible = true) }
         repository?.let { r -> item(key = "picks") { MarksyPicksCard(r, onTrade, onOpenSetups, onOpenTip) } }
+        sectors?.let { s -> item(key = "sectors") { SectorStrengthCard(s) } }
         when (state) {
             is MarketDataState.Loading -> item { MarksyLoader("Checking market…") }
             is MarketDataState.Unavailable -> item { EmptyState("Market Intelligence is not configured", "Add a Market API key in More → Configure Gateway.") }

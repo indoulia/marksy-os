@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmarks
@@ -190,8 +191,13 @@ fun WatchlistScreen(
         val q = query.trim()
         when {
             q.length >= 2 -> StockSuggestions(q, inner, onSymbolSelected = { adder?.open(it) }, emptyHint = "Try the company's NSE symbol, e.g. HAL.")
-            list == null -> Box(Modifier.padding(MarksySpace.Gutter)) {
-                EmptyState("No watchlists yet", "Tap the bottom-left button to create one, e.g. Defence or SmallCap, then tap search above to add stocks.")
+            list == null -> {
+                val listState = rememberLazyListState()
+                val screens = rememberScreens(listState, at = 1)
+                MarksyList(state = listState, bottom = inner.calculateBottomPadding()) {
+                    item { EmptyState("No watchlists yet", "Tap the bottom-left button to create one, e.g. Defence or SmallCap, then tap search above to add stocks.") }
+                    screensItem(screens, onOpenStock)
+                }
             }
             else -> WatchlistRows(
                 repository = repository,
@@ -377,7 +383,10 @@ private fun WatchlistRows(
         if (ok(mine) && ok(marksy)) value = (mine as? MarketDataState.Loaded)?.value?.items.orEmpty() to (marksy as? MarketDataState.Loaded)?.value?.items.orEmpty()
     }
     val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))
-    MarksyList(bottom = padding.calculateBottomPadding()) {
+    val listState = rememberLazyListState()
+    // Screens sit under the add button: after the empty note or the rows, and the button while the list has room.
+    val screens = rememberScreens(listState, at = (if (rows.isEmpty()) 1 else 0) + rows.size + (if (rows.size < WatchlistRepository.MAX_STOCKS) 1 else 0))
+    MarksyList(state = listState, bottom = padding.calculateBottomPadding()) {
         if (rows.isEmpty()) item { EmptyState("Nothing in $emptyName yet", "Add up to ${WatchlistRepository.MAX_STOCKS} stocks below.") }
         items(rows, key = { "w-${it.watchlistId}-${it.symbol}" }) { row ->
             // Same swipe tray as Home: actions show first and only run when tapped.
@@ -393,6 +402,7 @@ private fun WatchlistRows(
         }
         // Right under the last stock, where the eye already is; hidden once the list is full.
         if (rows.size < WatchlistRepository.MAX_STOCKS) item(key = "add") { AddStocksButton(rows.size, onAdd) }
+        screensItem(screens, onOpen)
     }
 }
 

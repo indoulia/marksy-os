@@ -75,6 +75,12 @@ interface MarketApiClient {
     suspend fun stopFollowing(followId: String): PracticeFollowDto = throw MarketApiException("Following is not supported")
     /** Official daily closes from Marksy's EOD history (`/market/candles`); [range] is 1M, 3M, 6M, 1Y, 5Y or MAX. */
     suspend fun dailyCloses(symbol: String, range: String): List<DailyClose> = throw MarketApiException("Candles are not supported")
+    /** Sectoral indices against the Nifty 50 (`/market/sectors/strength`). */
+    suspend fun sectorStrength(): SectorStrengthDto = throw MarketApiException("Sector strength is not supported")
+    /** Fixed price and volume filters over the Liquid-200 (`/market/screens`): filters, never tips. */
+    suspend fun screens(): ScreensDto = throw MarketApiException("Screens are not supported")
+    suspend fun screen(id: String): ScreenDetailDto = throw MarketApiException("Screens are not supported")
+    suspend fun screensFor(symbol: String): SymbolScreensDto = throw MarketApiException("Screens are not supported")
 }
 
 /** [status] is the HTTP status, or 401 when no session exists, so a screen can word the failure instead of showing it. */
@@ -262,6 +268,14 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
 
     override suspend fun dailyCloses(symbol: String, range: String): List<DailyClose> =
         DailyClose.parse(getData("$base/market/candles?symbol=${encode(symbol)}&range=${encode(range)}&interval=day"))
+
+    override suspend fun sectorStrength(): SectorStrengthDto = SectorStrengthDto.parse(getData("$base/market/sectors/strength"))
+
+    override suspend fun screens(): ScreensDto = ScreensDto.parse(getData("$base/market/screens"))
+
+    override suspend fun screen(id: String): ScreenDetailDto = ScreenDetailDto.parse(getData("$base/market/screens/${encode(id)}"))
+
+    override suspend fun screensFor(symbol: String): SymbolScreensDto = SymbolScreensDto.parse(getData("$base/market/screens/for/${encode(symbol)}"))
 
     private fun query(filter: String) = if (filter.isEmpty()) "" else "?$filter"
 
