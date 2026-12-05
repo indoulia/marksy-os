@@ -1,5 +1,6 @@
 package com.marksy.os.watchlist
 
+import com.marksy.os.data.local.AddPriceBasis
 import com.marksy.os.data.local.WatchAdd
 import com.marksy.os.data.local.WatchlistDao
 import com.marksy.os.data.local.WatchlistEntity
@@ -19,13 +20,22 @@ class WatchlistRepository(private val dao: WatchlistDao, private val clock: () -
 
     suspend fun deleteList(id: Long) = dao.deleteList(id)
 
-    suspend fun add(listId: Long, symbol: String, name: String?): WatchAdd =
-        dao.addCapped(WatchlistItemEntity(listId, symbol.trim().uppercase(), name?.trim()?.ifEmpty { null }, clock()), MAX_STOCKS)
+    /** [livePrice]: the feed's last price at the tap, when it has one. */
+    suspend fun add(listId: Long, symbol: String, name: String?, livePrice: Double? = null): WatchAdd {
+        val price = livePrice?.takeIf { it > 0 }
+        val item = WatchlistItemEntity(listId, symbol.trim().uppercase(), name?.trim()?.ifEmpty { null }, clock(), price, price?.let { AddPriceBasis.LIVE })
+        return dao.addCapped(item, MAX_STOCKS)
+    }
 
     suspend fun remove(listId: Long, symbol: String) { dao.removeItem(listId, symbol) }
 
     suspend fun move(fromListId: Long, toListId: Long, symbol: String): WatchAdd =
         dao.moveCapped(fromListId, symbol, toListId, clock(), MAX_STOCKS)
+
+    /** Rows added without a price get the add day's close, once. */
+    suspend fun fillAddPrice(listId: Long, symbol: String, close: Double) {
+        if (close > 0) dao.fillAddPrice(listId, symbol, close, AddPriceBasis.CLOSE_ON_ADD_DAY)
+    }
 
     companion object {
         const val MAX_STOCKS = 15

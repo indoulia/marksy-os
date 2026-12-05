@@ -179,7 +179,7 @@ class CaptureDaoTest {
             raw.version = 8
         }
         val migrated = Room.databaseBuilder(context, MarksyDatabase::class.java, name)
-            .addMigrations(MarksyDatabase.MIGRATION_8_9).allowMainThreadQueries().build()
+            .addMigrations(MarksyDatabase.MIGRATION_8_9, MarksyDatabase.MIGRATION_9_10).allowMainThreadQueries().build()
         try {
             val captureDao = migrated.captureDao()
             val id = runBlocking { captureDao.insertCandidate(candidate(captureDao.insertEvidence(evidence()))) }

@@ -70,6 +70,8 @@ interface MarketApiClient {
     suspend fun practiceFollows(): List<PracticeFollowDto> = throw MarketApiException("Following is not supported")
     suspend fun followStrategy(versionId: Int, amount: Int): PracticeFollowDto = throw MarketApiException("Following is not supported")
     suspend fun stopFollowing(followId: String): PracticeFollowDto = throw MarketApiException("Following is not supported")
+    /** Official daily closes from Marksy's EOD history (`/market/candles`); [range] is 1M, 3M, 6M, 1Y, 5Y or MAX. */
+    suspend fun dailyCloses(symbol: String, range: String): List<DailyClose> = throw MarketApiException("Candles are not supported")
 }
 
 /** [status] is the HTTP status, or 401 when no session exists, so a screen can word the failure instead of showing it. */
@@ -249,6 +251,9 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
 
     override suspend fun stopFollowing(followId: String): PracticeFollowDto =
         PracticeFollowDto.parse(execute("$base/me/practice/follows/${encode(followId)}/stop", method = "POST").getJSONObject("data"))
+
+    override suspend fun dailyCloses(symbol: String, range: String): List<DailyClose> =
+        DailyClose.parse(getData("$base/market/candles?symbol=${encode(symbol)}&range=${encode(range)}&interval=day"))
 
     private fun query(filter: String) = if (filter.isEmpty()) "" else "?$filter"
 
