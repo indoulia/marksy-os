@@ -262,9 +262,14 @@ object NotificationClassifier {
         callExplicitHit.containsMatchIn(text) || (callDirectionWord.containsMatchIn(text) && callLevelOrStopWord.containsMatchIn(text))
 
     // A chat app's roll-up ("529 new messages from 206 chats") quotes other messages; it is never one itself (phone test 2026-12-05).
-    private val chatRollUp = Regex("""\s*\d+\s+(?:new\s+|unread\s+)?messages?(?:\s+from\s+\d+\s+(?:chats?|conversations?|groups?))?\s*""", RegexOption.IGNORE_CASE)
+    private val crossChatRollUp = Regex("""\s*\d+\s+(?:new\s+|unread\s+)?messages?\s+from\s+\d+\s+(?:chats?|conversations?|groups?)\s*""", RegexOption.IGNORE_CASE)
+    private val countOnly = Regex("""\s*\d+\s+(?:new\s+|unread\s+)?messages?\s*""", RegexOption.IGNORE_CASE)
 
-    fun isChatSummary(title: String, body: String): Boolean = chatRollUp.matches(title) || body.lineSequence().any(chatRollUp::matches)
+    // A bare count ("5 new messages") can be one chat's own summary text beside real messages, so it alone marks a roll-up only with nothing else.
+    fun isChatSummary(title: String, body: String): Boolean {
+        val lines = body.lines().filter { it.isNotBlank() }
+        return crossChatRollUp.matches(title) || lines.any(crossChatRollUp::matches) || (lines.isNotEmpty() && lines.all(countOnly::matches))
+    }
 
     // A broker's service notice names order types ("cover orders with stop loss will no longer be available") but is no trade.
     private val serviceNotice = Regex("""\bno\s+longer\s+(?:be\s+)?(?:available|supported|offered)\b|\bwill\s+be\s+discontinued\b|\bwith\s+effect\s+from\b|\beffective\s+(?:from\s+)?\d""")

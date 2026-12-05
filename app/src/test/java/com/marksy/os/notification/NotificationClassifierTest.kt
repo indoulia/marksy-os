@@ -24,9 +24,12 @@ class NotificationClassifierTest {
         assertEquals(NotificationClassifier.Category.TRADING, cat("com.example.sms", "AD-TIPS", "BUY ABC entry 100 target 110 sl 95, effective from 10 am"))
 
         assertEquals(NotificationClassifier.Category.MESSAGES, cat("com.whatsapp", "Stock group", "529 new messages from 206 chats"))
-        assertEquals(NotificationClassifier.Category.MESSAGES, cat("com.whatsapp", "12 new messages", "BUY ABC at 100 target 110 sl 95"))
         assertTrue(NotificationClassifier.isChatSummary("Stock group", "Hi\n3 messages from 2 chats"))
+        assertTrue(NotificationClassifier.isChatSummary("WhatsApp", "12 new messages"))
         assertEquals(false, NotificationClassifier.isChatSummary("Stock group", "BUY ABC at 100 target 110 sl 95"))
+        // One chat's own notification can carry a bare count as summary text; its messages are still real.
+        assertEquals(false, NotificationClassifier.isChatSummary("Stock group", "BUY ABC at 100 target 110 sl 95\n5 new messages"))
+        assertEquals(false, NotificationClassifier.isChatSummary("12 new messages", "BUY ABC at 100 target 110 sl 95"))
     }
 
     @Test fun tradingNotificationIsTrading() {

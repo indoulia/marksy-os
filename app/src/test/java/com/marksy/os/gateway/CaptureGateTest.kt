@@ -214,7 +214,8 @@ class CaptureGateTest {
         val call = "BUY ABC at 100 target 110 sl 95"
         assertTrue(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "Stock group", call))
         assertFalse(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "Stock group", "12 new messages from 3 chats\n$call"))
-        assertFalse(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "12 new messages", call))
+        assertTrue(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "Stock group", "$call\n5 new messages"))
+        assertTrue(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "12 new messages", call))
     }
 
     @Test
