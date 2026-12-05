@@ -3,7 +3,6 @@ package com.marksy.os.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -488,9 +487,9 @@ internal fun HoldingSheetContent(line: PracticeHoldingLine, onTrade: (TradeSide)
             VerdictPill(gain?.let(PracticeGlance::holdingPill) ?: Verdict("No price yet", TrackTone.MUTED))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-            Tile("BOUGHT AT", MarksyFormat.rupees(h.averageCost.toDouble()))
-            Tile("NOW", line.price?.let { MarksyFormat.rupees(it.toDouble()) } ?: "—")
-            Tile("SHARES", MarksyFormat.number(h.quantity.toDouble(), 0))
+            MarksyValueTile("BOUGHT AT", MarksyFormat.rupees(h.averageCost.toDouble()), Modifier.weight(1f))
+            MarksyValueTile("NOW", line.price?.let { MarksyFormat.rupees(it.toDouble()) } ?: "—", Modifier.weight(1f))
+            MarksyValueTile("SHARES", MarksyFormat.number(h.quantity.toDouble(), 0), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
             MarksyButton("Buy more", { onTrade(TradeSide.BUY) }, Modifier.weight(1f), color = MarksyTheme.Positive)
@@ -502,17 +501,6 @@ internal fun HoldingSheetContent(line: PracticeHoldingLine, onTrade: (TradeSide)
             MarksyInfoButton(open, { open = !open }, "this holding")
         }
         if (open) MarksyInfoNote(PracticeGlance.holdingNotes(line).map { null to it })
-    }
-}
-
-@Composable
-private fun RowScope.Tile(label: String, value: String) {
-    Column(
-        Modifier.weight(1f).clip(MarksyShape.Chip).background(MarksyTheme.SurfaceHigh).padding(vertical = MarksySpace.Gap, horizontal = MarksySpace.Inner),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
-    ) {
-        Text(label, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1)
-        Text(value, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1)
     }
 }
 
@@ -584,7 +572,7 @@ private fun OrderRow(o: PracticeOrderDto, now: Instant, onCancel: () -> Unit) {
                 Text(title, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(orderLine(o, now), color = MarksyTheme.TextSecondary, style = MarksyType.Meta)
             }
-            if (o.pending && at(o.fillDueAt)?.isAfter(now) == true) TapText("Cancel", MarksyTheme.TextPrimary, onCancel, description = "Cancel $title", pill = true)
+            if (o.pending && at(o.fillDueAt)?.isAfter(now) == true) Pill("Cancel", compact = true, modifier = Modifier.semantics { contentDescription = "Cancel $title" }, onClick = onCancel)
             else VerdictPill(PracticeGlance.statusWord(o), tone, small = true)
         }
         OrderCharges(o, Modifier.padding(start = MarksySize.Avatar + MarksySpace.Gap, top = MarksySpace.Inner))
@@ -663,18 +651,12 @@ internal fun RulesSheetContent(account: PracticeAccountDto?) {
     }
 }
 
-/**
- * A text (or small pill) action at its own size; its [MarksySize.Touch] target overhangs evenly, as the "i" does,
- * so the row it sits in stays compact.
- */
+/** A text action at its own size; its [MarksySize.Touch] target overhangs evenly, as the "i" does, so the row it sits in stays compact. */
 @Composable
-private fun TapText(
-    text: String, color: Color, onClick: () -> Unit, icon: ImageVector? = null, description: String = text, pill: Boolean = false
-) {
+private fun TapText(text: String, color: Color, onClick: () -> Unit, icon: ImageVector? = null, description: String = text) {
     Box(contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clearAndSetSemantics {}
-                .then(if (pill) Modifier.clip(MarksyShape.Pill).background(MarksyTheme.SurfaceHigh).border(MarksySpace.Border, MarksyTheme.BorderGlow, MarksyShape.Pill).padding(horizontal = MarksySpace.Control, vertical = MarksySpace.Tight) else Modifier),
+            Modifier.clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)
         ) {
             icon?.let { Icon(it, contentDescription = null, tint = color, modifier = Modifier.size(MarksySize.IconSmall)) }
