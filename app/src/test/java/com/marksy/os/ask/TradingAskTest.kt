@@ -9,8 +9,12 @@ import com.marksy.os.market.AgainstIndexLeftOutDto
 import com.marksy.os.market.ChannelRefDto
 import com.marksy.os.market.EntityScorecardDto
 import com.marksy.os.market.EntityScorecardListDto
+import com.marksy.os.market.IndexHistoryDto
+import com.marksy.os.market.IndexHistoryPointDto
 import com.marksy.os.market.IndexQuoteDto
 import com.marksy.os.market.InstrumentLifecycleDto
+import com.marksy.os.market.LiveQuoteDto
+import com.marksy.os.market.LiveQuotesResponseDto
 import com.marksy.os.market.InstrumentMarketDto
 import com.marksy.os.market.LedgerTipDto
 import com.marksy.os.market.MarketApiClient
@@ -80,6 +84,8 @@ class TradingAskTest {
         var holdings = listOf<PracticeHoldingDto>()
         var strategies = listOf<StrategyDto>()
         val instruments = mutableMapOf<String, InstrumentLifecycleDto>()
+        var quotes: LiveQuotesResponseDto? = null
+        val history = mutableMapOf<String, IndexHistoryDto>()
 
         override suspend fun myTips(status: String?, cursor: String?): MyTipPageDto { calls += "myTips"; return MyTipPageDto(if (status == "ACTIVE") active else closed, null) }
         override suspend fun scorecards(entity: String, filter: String): EntityScorecardListDto {
@@ -94,9 +100,9 @@ class TradingAskTest {
         override suspend fun practiceHoldings(): List<PracticeHoldingDto> { calls += "practice"; return holdings }
         override suspend fun strategies(): List<StrategyDto> { calls += "strategies"; return strategies }
         override suspend fun instrument(symbol: String, includeCalls: Boolean): InstrumentLifecycleDto { calls += "instrument"; return instruments[symbol] ?: throw MarketApiException("Not found", 404) }
-        override suspend fun liveQuotes(symbols: List<String>?) = throw NotImplementedError()
+        override suspend fun liveQuotes(symbols: List<String>?): LiveQuotesResponseDto { calls += "quotes"; return quotes ?: throw MarketApiException("none", 404) }
         override suspend fun liveFeedHealth() = throw NotImplementedError()
-        override suspend fun indexHistory(name: String, range: String) = throw NotImplementedError()
+        override suspend fun indexHistory(name: String, range: String): IndexHistoryDto { calls += "history"; return history[name] ?: throw MarketApiException("Unknown index", 422) }
         override suspend fun sectors() = throw NotImplementedError()
         override suspend fun activePrediction(id: Int) = throw NotImplementedError()
         override suspend fun ipos(stage: String?, query: String?) = throw NotImplementedError()
@@ -106,8 +112,94 @@ class TradingAskTest {
         override suspend fun ipoHistory(id: String) = throw NotImplementedError()
     }
 
-    private fun ask(q: String, fake: Fake, holdings: HoldingsSnapshot? = null) =
-        runBlocking { TradingAsk.answer(q, TradingAsk.Data(MarketIntelligenceRepository(fake)) { holdings }, today) }
+    private fun ask(q: String, fake: Fake, holdings: HoldingsSnapshot? = null, on: LocalDate = today) =
+        runBlocking { TradingAsk.answer(q, TradingAsk.Data(MarketIntelligenceRepository(fake)) { holdings }, on) }
+
+    // Daily bars are anchored at midnight IST of their session, which is 18:30Z the day before.
+    private fun closes(name: String, vararg c: Pair<String, Double>) =
+        IndexHistoryDto(name, "DAILY", c.map { (d, v) -> IndexHistoryPointDto("${LocalDate.parse(d).minusDays(1)}T18:30:00Z", v, v, v, 0) })
+
+    private val niftyBars = closes(
+        "NIFTY 50", "2026-11-20" to 25800.0, "2026-11-24" to 25900.0, "2026-11-27" to 26000.0, "2026-11-30" to 25900.0,
+        "2026-12-02" to 26050.0, "2026-12-04" to 26104.0
+    )
+
+    private fun summary(asOf: String = "2026-12-03T18:30:00Z") = MarketSummaryDto(
+        asOf, "CLOSED", null, null, null, null, listOf(IndexQuoteDto("NIFTY 50", 26104.0, 0.2, null), IndexQuoteDto("BANK NIFTY", 49500.0, -0.5, null)),
+        emptyList(), emptyList(),
+        listOf(MarketMoverDto("TRU", "TruCap", 5.49, 19.9, null, null), MarketMoverDto("BEL", "Bharat Electronics", 409.0, 4.2, null, null)),
+        listOf(MarketMoverDto("ORCHASP", "Orchasp", 1.34, -9.8, null, null), MarketMoverDto("ITC", "ITC", 401.0, -3.1, null, null))
+    )
+
+    private fun quote(symbol: String, change: Double) = LiveQuoteDto(symbol, null, 100.0, null, change, "CLOSED", null, null, null)
+
+    // Phone 2026-12-05: "this week" answered with the day's change and a whole-market mover list of penny stocks.
+    @Test
+    fun aWeekQuestionMeasuresTheIndexOverTheWeekAndListsNoPennyStocks() {
+        val fake = Fake().apply {
+            summary = summary()
+            history["NIFTY 50"] = niftyBars
+            history["BANK NIFTY"] = closes("BANK NIFTY", "2026-11-27" to 50000.0, "2026-12-04" to 49500.0)
+        }
+        val a = ask("How did the Nifty 50 do this week?", fake, on = LocalDate.of(2026, 12, 5))
+
+        assertEquals("Nifty 50 rose 0.40% this week.", a.text)
+        assertEquals(listOf(Metric("Nifty 50 26,104.00", "+0.40%", TrackTone.POSITIVE, up = true)), a.metrics)
+        assertEquals(listOf("Nifty 50" to "+0.40%", "Bank Nifty" to "−1.00%"), a.bars.map { it.label to it.text })
+        assertEquals(0.4, a.bars[0].value, 1e-9)
+        assertTrue(a.rows.isEmpty())
+        assertEquals("Index daily closes · 27 Nov to 4 Dec", a.basis)
+        assertFalse(fake.calls.contains("market"))
+    }
+
+    @Test
+    fun monthSinceAndLastWeekEachMeasureTheirOwnWindow() {
+        val fake = Fake().apply { history["NIFTY 50"] = niftyBars }
+        val sat = LocalDate.of(2026, 12, 5)
+
+        assertEquals("Nifty 50 rose 0.79% this month.", ask("How is Nifty this month?", fake, on = sat).text)
+        assertEquals("Nifty 50 rose 0.79% since 1 Dec.", ask("Nifty 50 since 1 Dec", fake, on = sat).text)
+        assertEquals("Nifty 50 rose 1.18% since 24 Nov.", ask("How has the nifty done since 24th November?", fake, on = sat).text)
+        assertEquals("Nifty 50 rose 0.78% last week.", ask("How did the Nifty do last week?", fake, on = sat).text)
+        assertEquals("Index daily closes · 20 Nov to 27 Nov", ask("How did the Nifty do last week?", fake, on = sat).basis)
+        // Before the stored history: said, never stretched.
+        assertEquals("Marksy's Nifty 50 history starts on 20 Nov, so I can't measure since 1 Oct.", ask("Nifty since 1 Oct", fake, on = sat).text)
+        assertEquals("No session has closed this week yet.", ask("How is the market this week?", fake, on = LocalDate.of(2026, 12, 7)).text)
+        assertEquals("I couldn't read that date. Try \"since 1 Nov\".", ask("Nifty since whenever", fake, on = sat).text)
+    }
+
+    @Test
+    fun todaysMoversAreNifty50StocksAndTheFooterNamesTheSession() {
+        val nifty = listOf("BEL" to 4.2, "ITC" to -3.1, "INFY" to 1.5, "TCS" to 0.8, "HDFCBANK" to -0.4, "SBIN" to -1.2, "LT" to 2.0, "NTPC" to 0.1)
+        val fake = Fake().apply {
+            summary = summary()
+            quotes = LiveQuotesResponseDto("2026-12-04T10:00:00Z", "CLOSED", nifty.map { (s, c) -> quote(s, c) } + quote("TRU", 19.9))
+        }
+        val a = ask("How is the Nifty 50 today?", fake)
+
+        assertEquals(listOf("BEL", "LT", "INFY", "ITC", "SBIN", "HDFCBANK"), a.rows.map { it.title })
+        assertEquals("Marksy's market summary · 4 Dec session · movers from the Nifty 50", a.basis)
+        assertEquals("Nifty 50 is up 0.20%.", a.text)
+
+        // Without quotes, the summary's movers are kept only where they are Nifty 50 stocks.
+        fake.quotes = null
+        assertEquals(listOf("BEL", "ITC"), ask("How is the market today?", fake).rows.map { it.title })
+        // On a day after the session, the line says which day it was.
+        assertEquals("Bank Nifty fell 0.50% on 4 Dec.", ask("How did Bank Nifty do today?", fake, on = LocalDate.of(2026, 12, 5)).text)
+    }
+
+    @Test
+    fun tipsThatCameInHonourThePeriod() {
+        val fake = Fake().apply {
+            active = listOf(mine(tip("HAL")), mine(tip("BEL", seen = "2026-12-01T05:00:00Z")), mine(tip("TCS", seen = "2026-11-27T05:00:00Z")))
+        }
+        val a = ask("Which tips came in this week?", fake)
+
+        assertEquals("2 tips came in this week.", a.text)
+        assertEquals(listOf("HAL", "BEL"), a.rows.map { it.title })
+        assertEquals("Based on your tip record · This week", a.basis)
+        assertEquals(Kind.TIPS_TODAY, TradingAsk.route("tips since 1 Nov").kind)
+    }
 
     @Test
     fun routesEachQuestionType() {

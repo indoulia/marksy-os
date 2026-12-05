@@ -208,6 +208,16 @@ class CaptureGateTest {
         assertEquals(CaptureDecision.Keep(CaptureGate.OWN_ORDER), CaptureGate.decide(event(title = "Research call", body = flipped), context))
     }
 
+    // Phone test 2026-12-05: a chat app's "529 new messages" roll-up quoting a call was captured as a tip.
+    @Test
+    fun aChatRollUpIsNeverATip() {
+        val call = "BUY ABC at 100 target 110 sl 95"
+        assertTrue(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "Stock group", call))
+        assertFalse(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "Stock group", "12 new messages from 3 chats\n$call"))
+        assertTrue(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "Stock group", "$call\n5 new messages"))
+        assertTrue(CaptureGate.looksLikeTip("com.whatsapp", "MESSAGES", "12 new messages", call))
+    }
+
     @Test
     fun onlyTheCaptureSetLeavesThePhone() {
         fun decide(event: NotificationEventEntity) = CaptureGate.decide(event, context)

@@ -271,22 +271,36 @@ object IpoLifecycle {
         return GmpSummary(parts.joinToString(" · "), rs.minOf { it.premium }, asOf)
     }
 
-    data class SubscriptionDay(val date: LocalDate, val values: Map<String, Double>, val observedAt: String?)
+    /** [date] is the bidding day the readings belong to and [day] its number from the open. */
+    data class SubscriptionDay(val date: LocalDate, val values: Map<String, Double>, val observedAt: String?, val day: Int)
 
-    /** One entry per IST day with readings, holding each category's last reading that day; Day N = index + 1. */
-    fun subscriptionDays(sub: IpoSubscriptionDto?): List<SubscriptionDay> {
+    /**
+     * One entry per bidding day, holding each category's last reading. Phone 2026-12-05: a weekend or holiday reading is the trading
+     * day before it and one after [close] is the close's, so no non-bidding day is ever labelled a day; one before [open] is dropped.
+     */
+    fun subscriptionDays(sub: IpoSubscriptionDto?, open: LocalDate? = null, close: LocalDate? = null, holidays: Map<LocalDate, String> = emptyMap()): List<SubscriptionDay> {
         val byDay = sortedMapOf<LocalDate, MutableMap<String, IpoSubscriptionReading>>()
         fun at(r: IpoSubscriptionReading) = timeOf(r.observedAt)?.toInstant() ?: Instant.MIN
+        fun biddingDay(d: LocalDate): LocalDate? {
+            val last = if (close != null && d.isAfter(close)) close else d
+            val trading = generateSequence(last) { it.minusDays(1) }.take(MAX_CLOSED_RUN).firstOrNull { it.dayOfWeek.value <= 5 && it !in holidays } ?: return null
+            return trading.takeIf { open == null || !it.isBefore(open) }
+        }
         val series = sub?.series.orEmpty().ifEmpty { sub?.latest.orEmpty().mapValues { listOf(it.value) } }
         series.forEach { (category, readings) ->
             readings.forEach { r ->
-                val d = dateOf(r.observedAt) ?: return@forEach
+                val d = dateOf(r.observedAt)?.let(::biddingDay) ?: return@forEach
                 val slot = byDay.getOrPut(d) { mutableMapOf() }
                 if (slot[category]?.let { at(it) <= at(r) } != false) slot[category] = r
             }
         }
-        return byDay.map { (d, m) -> SubscriptionDay(d, m.mapValues { it.value.times }, m.values.maxByOrNull(::at)?.observedAt) }
+        return byDay.entries.mapIndexed { i, (d, m) ->
+            SubscriptionDay(d, m.mapValues { it.value.times }, m.values.maxByOrNull(::at)?.observedAt, open?.let { businessDays(it, d, holidays) } ?: (i + 1))
+        }
     }
+
+    // A weekend plus the longest run of exchange holidays beside it.
+    private const val MAX_CLOSED_RUN = 10
 
     data class LotCategory(val key: String, val label: String, val minLots: Int, val maxLots: Int, val pool: String, val cutOff: Boolean)
 

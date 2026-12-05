@@ -112,8 +112,64 @@ object IpoDetailFormatter {
         is Number -> number(v) + if (key.lowercase().endsWith("percent")) "%" else ""
         // Marksy sends decimals as strings ("5.37888406"); they follow the same 2-decimal rule.
         is String -> if (DECIMAL.matches(v)) scalar(key, BigDecimal(v), zone)
-            else date(v, zone) ?: if (v.length > 2 && v.all { it.isUpperCase() || it == '_' || it.isDigit() }) words(v) else v
+            else date(v, zone) ?: if (v.length > 2 && v.all { it.isUpperCase() || it == '_' || it.isDigit() }) words(v) else prose(v)
         else -> v.toString()
+    }
+
+    /** Server prose writes a dash as "--". */
+    fun prose(s: String): String = s.replace(" -- ", " — ").replace("--", "—")
+
+    /** [missing] counts the metrics no source has published, which are left out of [rows]. */
+    data class Financials(val rows: List<Row>, val missing: Int)
+
+    /**
+     * `fundamentals`, `valuation` and `peers` as label and figure (phone 2026-12-05: they read "Display / Status: Unavailable / Note").
+     * The issue value at the top of the band is the issue size when the size is known.
+     */
+    fun financials(raw: JSONObject, issueSizeCrore: Double?): Financials {
+        var missing = 0
+        fun metric(o: JSONObject, depth: Int): Row? {
+            val label = o.optString("label").takeIf { it.isNotBlank() } ?: return null
+            val display = o.optJSONObject("display")
+            val value = display?.opt("value")?.takeIf { it != JSONObject.NULL && !(it is String && it.isBlank()) }
+            val period = o.optString("explanation").takeIf { !o.isNull("explanation") }?.let { PERIOD.find(it)?.groupValues?.get(1) }
+            val text = when {
+                value != null -> unit(label, value) + (period?.let { " · $it" } ?: "")
+                label == ISSUE_VALUE && issueSizeCrore != null -> "₹${number(issueSizeCrore)} Cr"
+                // "Loss-making, so no P/E" is a fact, not a gap.
+                display?.optString("state") == "MISSING" && display?.isNull("note") == false -> "None"
+                else -> { missing++; return null }
+            }
+            return Row(depth, label, text)
+        }
+        fun group(title: String, items: JSONArray?, depth: Int = 0): List<Row> {
+            val rows = (0 until (items?.length() ?: 0)).mapNotNull { i -> items?.optJSONObject(i)?.let { metric(it, depth + 1) } }
+            return if (rows.isEmpty()) emptyList() else listOf(Row(depth, title, null)) + rows
+        }
+        val peers = raw.optJSONArray("peers")?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
+            .flatMap { p -> group(p.optString("name").ifBlank { "Peer" }, p.optJSONArray("metrics"), depth = 1) }
+        val rows = group("Fundamentals", raw.optJSONArray("fundamentals")) + group("Valuation", raw.optJSONArray("valuation")) +
+            (if (peers.isEmpty()) emptyList() else listOf(Row(0, "Peers", null)) + peers)
+        return Financials(rows, missing)
+    }
+
+    private const val ISSUE_VALUE = "Issue value at the top of the band"
+    private val PERIOD = Regex("""^As stated for (.+?)\.?$""")
+    // Units by marksy-api ipo_fields / ipo_valuation label, since the wire carries bare numbers.
+    private val CRORE = setOf("revenue", "profit after tax", "ebitda", "net debt", "operating cash flow", "free cash flow", "issue value at the top of the band", "implied market capitalisation")
+    private val RUPEE = setOf("earnings per share", "book value per share")
+    private val PERCENT_WORDS = listOf("margin", "growth", "return on", "dilution", "holding", "concentration", "width")
+
+    private fun unit(label: String, v: Any): String {
+        val n = (v as? Number) ?: (v as? String)?.takeIf { DECIMAL.matches(it) || it.all(Char::isDigit) }?.let(::BigDecimal) ?: return prose(v.toString())
+        val l = label.lowercase(Locale.ROOT)
+        return when {
+            l in CRORE -> "₹${number(n)} Cr"
+            l in RUPEE -> "₹${number(n)}"
+            PERCENT_WORDS.any(l::contains) -> "${number(n)}%"
+            l.startsWith("price to earnings") -> "${number(n)}x"
+            else -> number(n)
+        }
     }
 
     private val DECIMAL = Regex("""-?\d+\.\d+""")
