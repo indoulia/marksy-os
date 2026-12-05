@@ -21,6 +21,9 @@ import com.marksy.os.market.FollowAmounts
 import com.marksy.os.market.FollowControl
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
+import com.marksy.os.market.PaperDayDetailDto
+import com.marksy.os.market.PaperDayDto
+import com.marksy.os.market.PaperRecordDto
 import com.marksy.os.market.PracticeAccountDto
 import com.marksy.os.market.PracticeFollowDto
 import com.marksy.os.market.StrategyCopy
@@ -89,7 +92,7 @@ private fun StatusBadge(s: StrategyDto) {
     else MarksyBadge(s.statusText, MarksyTheme.TextSecondary, MarksyTheme.SurfaceRaised)
 }
 
-/** One strategy: how it trades, its real paper results, the picks of a started session, and following in Practice. */
+/** One strategy: how it trades, its real paper results and day-by-day record, the picks of a started session, and following in Practice. */
 @Composable
 internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, versionId: Int, padding: PaddingValues) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -98,8 +101,17 @@ internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, vers
     var follow by remember(versionId) { mutableStateOf<PracticeFollowDto?>(null) }
     var account by remember(versionId) { mutableStateOf<PracticeAccountDto?>(null) }
     var followFailure by remember(versionId) { mutableStateOf<String?>(null) }
+    var record by remember(versionId) { mutableStateOf<PaperRecordDto?>(null) }
+    var day by remember(versionId) { mutableStateOf<PaperDayDto?>(null) }
+    var dayDetail by remember(versionId) { mutableStateOf<MarketDataState<PaperDayDetailDto>?>(null) }
     val mode by PracticeMode.mode
     LaunchedEffect(versionId, attempt) { state = repository.strategy(versionId) }
+    // Hidden on any failure: an older server has no record route.
+    LaunchedEffect(versionId, attempt) { record = PaperRecordView.shown(repository.strategyRecord(versionId)) }
+    LaunchedEffect(day) {
+        dayDetail = null
+        day?.let { dayDetail = repository.strategyRecordDay(versionId, it.sessionDate) }
+    }
     LaunchedEffect(versionId, attempt, version, mode) {
         if (mode != TradingMode.PRACTICE) return@LaunchedEffect
         when (val f = repository.practiceFollows()) {
@@ -125,6 +137,7 @@ internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, vers
                 val d = s.value
                 item(key = "about") { About(d) }
                 item(key = "results") { Results(d.strategy.results) }
+                record?.let { r -> item(key = "record") { PaperRecordCard(r) { day = it } } }
                 item(key = "follow") {
                     FollowCard(FollowControl.of(mode, d.strategy, follow), d.strategy, follow, followFailure, busy,
                         onFollow = { asking = true },
@@ -145,6 +158,7 @@ internal fun StrategyDetailScreen(repository: MarketIntelligenceRepository, vers
             else -> Unit
         }
     }
+    day?.let { d -> MarksyBottomSheet(onDismissRequest = { day = null }) { PaperDaySheetContent(d, dayDetail) } }
     if (asking && loaded != null) {
         FollowDialog(loaded.strategy, account, busy, onDismiss = { if (!busy) asking = false }) { amount ->
             busy = true

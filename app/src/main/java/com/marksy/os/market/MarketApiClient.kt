@@ -66,6 +66,9 @@ interface MarketApiClient {
     /** Marksy's own strategies (`/strategies`): read-only; none is proven yet. */
     suspend fun strategies(): List<StrategyDto> = throw MarketApiException("Strategies are not supported")
     suspend fun strategy(versionId: Int): StrategyDetailDto = throw MarketApiException("Strategies are not supported")
+    /** A strategy's settled paper days with earned, costs and kept (`/strategies/{id}/record`), and one day's trades. */
+    suspend fun strategyRecord(versionId: Int): PaperRecordDto = throw MarketApiException("Paper records are not supported")
+    suspend fun strategyRecordDay(versionId: Int, sessionDate: String): PaperDayDetailDto = throw MarketApiException("Paper records are not supported")
     /** Following a strategy with practice money (`/me/practice/follows`); there is no real-money follow. */
     suspend fun practiceFollows(): List<PracticeFollowDto> = throw MarketApiException("Following is not supported")
     suspend fun followStrategy(versionId: Int, amount: Int): PracticeFollowDto = throw MarketApiException("Following is not supported")
@@ -240,6 +243,11 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
     override suspend fun strategies(): List<StrategyDto> = StrategyDto.parseList(getDataArray("$base/strategies"))
 
     override suspend fun strategy(versionId: Int): StrategyDetailDto = StrategyDetailDto.parse(getData("$base/strategies/$versionId"))
+
+    override suspend fun strategyRecord(versionId: Int): PaperRecordDto = PaperRecordDto.parse(getData("$base/strategies/$versionId/record"))
+
+    override suspend fun strategyRecordDay(versionId: Int, sessionDate: String): PaperDayDetailDto =
+        PaperDayDetailDto.parse(getData("$base/strategies/$versionId/record/${encode(sessionDate)}"))
 
     override suspend fun practiceFollows(): List<PracticeFollowDto> = PracticeFollowDto.parseList(getDataArray("$base/me/practice/follows"))
 
