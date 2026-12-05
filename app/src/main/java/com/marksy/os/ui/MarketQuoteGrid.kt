@@ -113,12 +113,13 @@ internal fun rememberMostActive(symbols: List<String>): List<Pair<String, com.ma
 
 /** NIFTY 50 constituents used to rank live movers; symbols Upstox doesn't know are simply skipped. */
 internal object Nifty50 {
+    // Sept 2025 rebalance (HEROMOTOCO out) and the Oct 2025 Tata Motors demerger (TATAMOTORS is now TMPV).
     val SYMBOLS = listOf(
         "ADANIENT", "ADANIPORTS", "APOLLOHOSP", "ASIANPAINT", "AXISBANK", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
         "BEL", "BHARTIARTL", "CIPLA", "COALINDIA", "DRREDDY", "EICHERMOT", "ETERNAL", "GRASIM", "HCLTECH", "HDFCBANK",
-        "HDFCLIFE", "HEROMOTOCO", "HINDALCO", "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY", "ITC", "JIOFIN", "JSWSTEEL",
+        "HDFCLIFE", "HINDALCO", "HINDUNILVR", "ICICIBANK", "INDIGO", "INFY", "ITC", "JIOFIN", "JSWSTEEL",
         "KOTAKBANK", "LT", "M&M", "MARUTI", "MAXHEALTH", "NESTLEIND", "NTPC", "ONGC", "POWERGRID", "RELIANCE",
-        "SBILIFE", "SBIN", "SHRIRAMFIN", "SUNPHARMA", "TATACONSUM", "TATAMOTORS", "TATASTEEL", "TCS", "TECHM",
-        "TITAN", "TRENT", "ULTRACEMCO", "WIPRO"
+        "SBILIFE", "SBIN", "SHRIRAMFIN", "SUNPHARMA", "TATACONSUM", "TATASTEEL", "TCS", "TECHM",
+        "TITAN", "TMPV", "TRENT", "ULTRACEMCO", "WIPRO"
     )
 }

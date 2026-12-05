@@ -189,12 +189,24 @@ object PracticeChargeCopy {
         "slippageInr" to "Price slip", PracticeCost.DP to "DP", "fundInr" to "Fund fee"
     )
 
-    /** "DP ₹15.93", "STT ₹10": biggest first, ₹0 parts left out; [paise] for one order, whole rupees for a period's total. */
-    fun pills(parts: PracticeCostParts?, paise: Boolean): List<String> = parts?.parts.orEmpty().entries
-        .mapNotNull { (name, v) -> LABELS[name]?.let { it to (if (paise) v.setScale(2, RoundingMode.HALF_UP) else v.setScale(0, RoundingMode.HALF_UP)) } }
-        .filter { (_, v) -> v.signum() != 0 }
-        .sortedByDescending { it.second }
-        .map { (label, v) -> "$label ${rupees(v)}" }
+    /**
+     * "DP ₹15.93", "STT ₹10": biggest first, ₹0 parts left out; [paise] for one order, whole rupees for a period's total,
+     * which with [total] add up to it (phone test 2026-12-05: pills ₹2,374 under a ₹2,376 total).
+     */
+    fun pills(parts: PracticeCostParts?, paise: Boolean, total: BigDecimal? = null): List<String> {
+        val named = parts?.parts.orEmpty().entries.mapNotNull { (name, v) -> LABELS[name]?.let { it to v } }.sortedByDescending { it.second }
+        val shown = if (paise) named.map { it.second.setScale(2, RoundingMode.HALF_UP) } else wholeParts(named.map { it.second }, total)
+        return named.zip(shown).filter { (_, v) -> v.signum() != 0 }.map { (part, v) -> "${part.first} ${rupees(v)}" }
+    }
+
+    /** Each part to whole rupees; a rounding gap to [total] (never more than rounding could make) goes on the largest part. */
+    fun wholeParts(parts: List<BigDecimal>, total: BigDecimal?): List<BigDecimal> {
+        val whole = parts.map { it.setScale(0, RoundingMode.HALF_UP) }
+        val gap = total?.setScale(0, RoundingMode.HALF_UP)?.subtract(whole.fold(BigDecimal.ZERO, BigDecimal::add)) ?: return whole
+        val largest = parts.indices.maxByOrNull { parts[it] } ?: return whole
+        if (gap.signum() == 0 || gap.abs() > BigDecimal((parts.count { it.signum() != 0 } + 1) / 2)) return whole
+        return whole.mapIndexed { i, v -> if (i == largest) v + gap else v }
+    }
 
     fun total(cost: BigDecimal): String = "Charges ${rupees(cost.setScale(2, RoundingMode.HALF_UP))}"
 

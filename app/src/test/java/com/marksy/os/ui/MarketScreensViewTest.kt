@@ -75,6 +75,15 @@ class MarketScreensViewTest {
     }
 
     @Test
+    fun showAllUnfoldsEveryMatchInPlace() {
+        assertEquals(25, ScreenBoard.shown(25, all = true))
+        assertEquals("All 25 matches shown.", ScreenBoard.shownLine(25, all = true))
+        assertEquals("Show all 25", ScreenBoard.toggle(25, all = false))
+        assertEquals("Show fewer", ScreenBoard.toggle(25, all = true))
+        assertEquals(null, ScreenBoard.toggle(10, all = false))
+    }
+
+    @Test
     fun matchAndPillWordsCarryTheMatchDay() {
         assertEquals("matched 28 Nov", ScreenBoard.matched(LocalDate.of(2026, 11, 28)))
         assertEquals("−3.16%", ScreenBoard.move(-3.16))

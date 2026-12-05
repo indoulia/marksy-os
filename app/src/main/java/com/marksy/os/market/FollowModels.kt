@@ -84,6 +84,22 @@ object Follows {
     /** A follow of a merged id settles on the canonical id the server returned. */
     fun followed(set: Set<FollowKey>?, requested: FollowKey, server: FollowDto): Set<FollowKey> = set.orEmpty() - requested + server.key
 
-    /** The loaded set wins; before it loads, the flag the list itself carried. */
-    fun isFollowing(set: Set<FollowKey>?, key: FollowKey, fallback: Boolean): Boolean = set?.contains(key) ?: fallback
+    /** The loaded set wins; before it loads, the flag the list itself carried. A caller also counts when its channel ([via]) is followed. */
+    fun isFollowing(set: Set<FollowKey>?, key: FollowKey, fallback: Boolean, via: FollowKey? = null): Boolean =
+        set?.let { key in it || (via != null && via in it) } ?: fallback
+
+    /** The channel a caller's tips reach the following feed through; null for a channel card. */
+    fun via(card: EntityScorecardDto): FollowKey? = via(card.entity, card.channelId)
+
+    fun via(d: ScorecardDetailDto): FollowKey? = via(d.entity, d.card.channelId)
+
+    private fun via(entity: String, channelId: Int?): FollowKey? = channelId?.takeIf { entity != ScorecardEntity.CHANNEL.param }?.let(FollowKey::channel)
+
+    /** Followed only through its channel, so unfollowing the caller alone changes nothing (phone test 2026-12-05). */
+    fun throughChannel(set: Set<FollowKey>?, key: FollowKey, via: FollowKey?): Boolean = set != null && via != null && via in set && key !in set
+
+    fun throughChannelText(card: EntityScorecardDto): String = throughChannelText(card.name, card.channelName)
+
+    fun throughChannelText(name: String, channelName: String?): String =
+        (channelName ?: "its channel").let { "Following $it covers $name. Unfollow $it to stop." }
 }

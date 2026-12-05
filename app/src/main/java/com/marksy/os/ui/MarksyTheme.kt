@@ -72,6 +72,10 @@ object MarksyTheme {
     val Divider = BorderGlow
     /** Unfilled part of a gauge, bar or progress line. */
     val Track = BorderGlow
+    /** Lines on one chart, each hue far from the next and from Info (you) and grey (the index); phone test 2026-12-05. */
+    val ChartLines = listOf(
+        OrangeDelivery, SecondaryCyan, PurpleWork, Color(0xFFC6FF00), Color(0xFFFF4081), EmailBlue, YellowImportant, Color(0xFF1DE9B6)
+    )
 
     val DialogTitle = TextStyle(color = TextPrimary, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
     val DialogBody = TextStyle(color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)

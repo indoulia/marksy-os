@@ -105,7 +105,9 @@ class ScorecardDetailTest {
         assertEquals("TELEGRAM_CHANNEL", card.card.channelType)
         assertEquals(false, card.card.engine)
         assertEquals("Channel · Telegram", ScorecardSources.kind(card))
-        assertEquals("Prediction engine · Marksy's own tips", ScorecardSources.kind(card.copy(card = card.card.copy(engine = true))))
+        // Phone 2026-12-05: the Marksy channel counts both engines; an engine's own card already names it.
+        assertEquals("Marksy · both engines", ScorecardSources.kind(card.copy(card = card.card.copy(engine = true))))
+        assertEquals("Engine · Marksy's own tips", ScorecardSources.kind(card.copy(entity = "caller", card = card.card.copy(engine = true))))
     }
 
     @Test

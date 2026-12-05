@@ -409,6 +409,16 @@ class MainActivity : ComponentActivity() {
             }
         }
         LaunchedEffect(openPlanRequest) { if (openPlanRequest) { showAsk = false; showPlan = inbox; planView = com.marksy.os.ui.PlanViews.first(); openPlanRequest = false } }
+        // Phone test 2026-12-05: back from Settings opened over a strategy page went Home; it returns to the page it covered.
+        var settingsReturn by remember { mutableStateOf<(() -> Unit)?>(null) }
+        fun rememberSettingsReturn() {
+            val tab = selectedTab; val strategies = showStrategies; val id = strategyId; val label = strategyLabel; val practice = showPractice
+            val upstox = showUpstox; val test = testThis; val testName = testThisName; val testTip = testThisTip; val testFromTip = testThisFromTip
+            settingsReturn = {
+                selectedTab = tab; showStrategies = strategies; strategyId = id; strategyLabel = label; showPractice = practice
+                showUpstox = upstox; testThis = test; testThisName = testName; testThisTip = testTip; testThisFromTip = testFromTip
+            }
+        }
         BackHandler(enabled = hostOpen || selectedTab != homeTab) {
             when {
                 showAsk -> showAsk = false
@@ -429,6 +439,7 @@ class MainActivity : ComponentActivity() {
                 showStrategies -> showStrategies = false
                 testThis != null -> testThis = null
                 showGatewaySettings -> showGatewaySettings = false
+                settingsReturn != null -> { settingsReturn?.invoke(); settingsReturn = null }
                 selectedTab != homeTab -> selectedTab = homeTab
             }
         }
@@ -439,6 +450,7 @@ class MainActivity : ComponentActivity() {
             "Trading" to Icons.Default.ShowChart,
             "Trust" to Icons.Default.VerifiedUser
         )
+        LaunchedEffect(selectedTab) { if (selectedTab != tabs.size) settingsReturn = null }
         val onWatchlist = selectedTab == 2 && marketTabName == MarketTab.WATCHLIST.name
         // The page title lives in the same bar as the Ask/profile icons -- one header row per
         // screen, like Home's -- instead of a second title row underneath.
@@ -670,11 +682,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.ListGap), verticalAlignment = Alignment.CenterVertically) {
-                            if (com.marksy.os.practice.PracticeMode.on) com.marksy.os.ui.PracticePill { closeSubScreens(); selectedTab = tabs.size }
+                            if (com.marksy.os.practice.PracticeMode.on) com.marksy.os.ui.PracticePill { rememberSettingsReturn(); closeSubScreens(); selectedTab = tabs.size }
                             // The inbox Ask is parked with the inbox; the trading-only Ask has its own switch.
                             if (inbox || Features.ASK_TRADING) HeaderIconBadge(icon = Icons.Default.AutoAwesome, contentDescription = "Ask Marksy") { closeSubScreens(); showAsk = true }
                             if (inbox) HeaderIconBadge(icon = Icons.Default.EventNote, contentDescription = "Plan") { closeSubScreens(); showPlan = true }
-                            HeaderIconBadge(icon = Icons.Default.Person, contentDescription = "Profile & settings") { closeSubScreens(); selectedTab = tabs.size }
+                            HeaderIconBadge(icon = Icons.Default.Person, contentDescription = "Profile & settings") { rememberSettingsReturn(); closeSubScreens(); selectedTab = tabs.size }
                         }
                     }
                     }

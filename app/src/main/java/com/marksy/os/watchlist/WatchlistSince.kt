@@ -33,6 +33,18 @@ object WatchlistSince {
         return last.zipWithNext { a, b -> (b.close / a.close - 1) * 100 }
     }
 
+    /**
+     * The row's price and day %: with NSE shut and [closes] holding the quote's session, the official close the strip ends on
+     * (phone test 2026-12-05: the LTP and the close differed); otherwise the live quote.
+     */
+    fun headline(livePrice: Double?, liveChangePct: Double?, liveDay: LocalDate?, closes: List<DailyClose>?, marketOpen: Boolean): Pair<Double, Double?>? {
+        val sorted = closes.orEmpty().sortedBy { it.day }
+        val last = sorted.lastOrNull()
+        if (livePrice != null && (marketOpen || liveDay == null || last == null || liveDay > last.day)) return livePrice to liveChangePct
+        return last?.let { l -> l.close to sorted.getOrNull(sorted.size - 2)?.let { (l.close / it.close - 1) * 100 } }
+            ?: livePrice?.let { it to liveChangePct }
+    }
+
     /** The close standing on [addDay]; null until that session has closed. */
     fun addDayClose(closes: List<DailyClose>, addDay: LocalDate): Double? {
         closes.firstOrNull { it.day == addDay }?.let { return it.close }

@@ -80,6 +80,15 @@ class MarketIntelligenceRepositoryTest {
         MarketIntelligenceRepository.forgetDaily()
     }
 
+    // Phone 2026-12-05: a Banks-only sector answer was kept all day; an answer now lasts the IST clock hour, so the 07:00 ingest is seen.
+    @Test
+    fun aKeptAnswerLastsTheHourSoTheMorningIngestIsSeen() {
+        fun at(h: Int, m: Int) = java.time.ZonedDateTime.of(2026, 12, 5, h, m, 0, 0, java.time.ZoneId.of("Asia/Kolkata"))
+        assertTrue(MarketIntelligenceRepository.dailyBucket(at(6, 59)) != MarketIntelligenceRepository.dailyBucket(at(7, 0)))
+        assertEquals(MarketIntelligenceRepository.dailyBucket(at(7, 5)), MarketIntelligenceRepository.dailyBucket(at(7, 55)))
+        assertTrue(MarketIntelligenceRepository.dailyBucket(at(7, 5)) != MarketIntelligenceRepository.dailyBucket(at(7, 5).plusDays(1)))
+    }
+
     @Test
     fun emptyPredictionPageStillPublishesItsLatestScan() = runBlocking {
         val scan = LatestScanDto("2026-09-28", "2026-09-28T10:47:00Z", "PROVISIONAL", null)

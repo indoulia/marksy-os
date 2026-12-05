@@ -167,6 +167,53 @@ class PaperRecordViewTest {
     }
 
     @Test
+    fun aTradingLossDrawsItsOwnBarOfLossAndCosts() {
+        assertEquals(200f / 360f, PaperRecordView.strip(-200.0, 160.0, -360.0)!!.lossShare!!, 1e-4f)
+        assertNull(PaperRecordView.strip(100.0, 160.0, -60.0)!!.lossShare)
+        assertNull(PaperRecordView.strip(4700.0, 2400.0, 2300.0)!!.lossShare)
+    }
+
+    @Test
+    fun costPillsAddUpToTheShownTotalWithRoundingOnTheLargestPart() {
+        val p = PaperCostPartsDto(930.4, 388.2, 98.3, 185.4, 46.4, 727.3, 0.0)
+        assertEquals(
+            listOf("Broker ₹932", "Price slip ₹727", "STT ₹388", "GST ₹185", "Exchange & SEBI ₹98", "Stamp duty ₹46"),
+            PaperRecordView.costParts(p, total = 2376.0)
+        )
+        // A total the parts can't round to is shown as sent, never forced.
+        assertEquals("Broker ₹930", PaperRecordView.costParts(p, total = 3000.0).first())
+    }
+
+    @Test
+    fun theStartedSessionAfterTheLastSettledDayShowsAsPending() {
+        val days = listOf(day("2026-12-01"), day("2026-12-02"), day("2026-12-03"))
+        val fri = LocalDate.of(2026, 12, 4)
+        assertEquals(fri, PaperRecordView.pendingDay("2026-12-04", days))
+        assertNull(PaperRecordView.pendingDay("2026-12-03", days))
+        assertNull(PaperRecordView.pendingDay(null, days))
+        assertEquals(
+            listOf(PaperCell.Blank, PaperCell.Day(LocalDate.of(2026, 12, 1), days[0]), PaperCell.Day(LocalDate.of(2026, 12, 2), days[1]),
+                PaperCell.Day(LocalDate.of(2026, 12, 3), days[2]), PaperCell.Pending(fri)),
+            PaperRecordView.months(days, fri).single().weeks.single()
+        )
+        // A pending Monday opens the next week's row.
+        val mon = LocalDate.of(2026, 12, 7)
+        assertEquals(PaperCell.Pending(mon), PaperRecordView.months(days + day("2026-12-04"), mon).single().weeks.last().first())
+    }
+
+    @Test
+    fun aPendingDaySettlesAtTheNextWeekdaysCheck() {
+        val fri = LocalDate.of(2026, 12, 4)
+        assertEquals(LocalDate.of(2026, 12, 7), PaperRecordView.settlesOn(fri))
+        assertEquals(LocalDate.of(2026, 12, 8), PaperRecordView.settlesOn(LocalDate.of(2026, 12, 7)))
+        assertEquals("settles Mon", PaperRecordView.pendingCell(fri))
+        assertEquals(Verdict("Settles Mon, 7 Dec", TrackTone.WARNING), PaperRecordView.pendingPill(fri))
+        assertEquals("Fri, 4 Dec: pending, settles Mon, 7 Dec", PaperRecordView.pendingDescription(fri))
+        assertEquals("PICKS · 3 · RESULT AFTER IT SETTLES", PaperRecordView.pendingPicksCaption(3))
+        assertEquals("NO PICKS THIS SESSION", PaperRecordView.pendingPicksCaption(0))
+    }
+
+    @Test
     fun aFailedOrEmptyRecordIsHiddenQuietly() {
         val r = record()
         assertEquals(r, PaperRecordView.shown(MarketDataState.Loaded(r)))

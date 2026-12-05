@@ -381,7 +381,8 @@ fun MarksySegmented(
     modifier: Modifier = Modifier,
     label: (String) -> String = { it },
     color: (String) -> Color = { MarksyTheme.PrimaryEmerald },
-    count: (String) -> Int? = { null }
+    count: (String) -> Int? = { null },
+    segmentPadding: Dp = MarksySpace.Gap
 ) {
     // Wraps its labels (equal segments) unless the caller gives it a width.
     Row(
@@ -393,7 +394,7 @@ fun MarksySegmented(
             val on = option == selected
             Row(
                 Modifier.weight(1f).fillMaxHeight().clip(MarksyShape.Pill).background(if (on) color(option) else Color.Transparent)
-                    .clickable { onSelect(option) }.padding(horizontal = MarksySpace.Gap),
+                    .clickable { onSelect(option) }.padding(horizontal = segmentPadding),
                 horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {

@@ -7,23 +7,27 @@ import com.marksy.os.market.PaperDayDto
 import com.marksy.os.market.PaperPickDto
 import com.marksy.os.market.PaperRecordDto
 import com.marksy.os.market.PaperRecordSummaryDto
+import com.marksy.os.practice.PracticeChargeCopy
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Earned, costs and kept side by side; [keptShare] is the part of a gain left after costs (null with nothing earned). */
-internal data class MoneyStrip(val earned: String, val costs: String, val kept: String, val keptTone: TrackTone, val keptShare: Float?)
+/**
+ * Earned, costs and kept side by side; [keptShare] is the part of a gain left after costs (null with nothing earned);
+ * [lossShare] is a trading loss's part of all that was lost, the rest being costs (null unless Earned is below zero).
+ */
+internal data class MoneyStrip(val earned: String, val costs: String, val kept: String, val keptTone: TrackTone, val keptShare: Float?, val lossShare: Float? = null)
 
-/** One weekday of the paper calendar: outside the month, no settled day, or a settled day. */
+/** One weekday of the paper calendar: outside the month, no settled day, a settled day, or a started day still to settle. */
 internal sealed interface PaperCell {
     object Blank : PaperCell
     data class Quiet(val date: LocalDate) : PaperCell
     data class Day(val date: LocalDate, val record: PaperDayDto) : PaperCell
+    data class Pending(val date: LocalDate) : PaperCell
 }
 
 /** A month's Monday-to-Friday rows, only the weeks the record spans. */
@@ -46,9 +50,10 @@ internal object PaperRecordView {
     fun strip(gross: Double?, cost: Double?, net: Double?): MoneyStrip? {
         if (gross == null && cost == null && net == null) return null
         val share = if (gross != null && gross > 0 && net != null) (net / gross).coerceIn(0.0, 1.0).toFloat() else null
+        val loss = if (gross != null && gross < 0) (-gross / (-gross + (cost ?: 0.0).coerceAtLeast(0.0))).toFloat() else null
         return MoneyStrip(
             "Earned ${gross?.let(::rupees) ?: DASH}", "Costs ${cost?.let { rupees(-it) } ?: DASH}", "Kept ${net?.let(::rupees) ?: DASH}",
-            net?.let { tone(it, 0) } ?: TrackTone.NEUTRAL, share
+            net?.let { tone(it, 0) } ?: TrackTone.NEUTRAL, share, loss
         )
     }
 
@@ -63,12 +68,15 @@ internal object PaperRecordView {
         )
     }
 
-    fun costParts(p: PaperCostPartsDto?): List<String> {
+    /** Whole-rupee pills, biggest first; with [total], rounding lands on the largest so they add up to the total shown. */
+    fun costParts(p: PaperCostPartsDto?, total: Double? = null): List<String> {
         if (p == null) return emptyList()
-        return listOf(
+        val parts = listOf(
             "Broker" to p.brokerInr, "STT" to p.sttInr, "Exchange & SEBI" to p.exchangeSebiInr, "GST" to p.gstInr,
             "Stamp duty" to p.stampInr, "Price slip" to p.slippageInr, "DP charge" to p.dpInr
-        ).filter { (_, v) -> whole(v).signum() != 0 }.sortedByDescending { it.second }.map { (label, v) -> "$label ${rupees(v)}" }
+        ).sortedByDescending { it.second }
+        val whole = PracticeChargeCopy.wholeParts(parts.map { BigDecimal.valueOf(it.second) }, total?.let(BigDecimal::valueOf))
+        return parts.zip(whole).filter { (_, v) -> v.signum() != 0 }.map { (part, v) -> "${part.first} ${rupees(v.toDouble())}" }
     }
 
     fun costsCaption(cost: Double?, hasParts: Boolean): String? = cost?.let { (if (hasParts) "WHERE THE COSTS WENT" else "COSTS") + " · " + rupees(it) }
@@ -98,14 +106,30 @@ internal object PaperRecordView {
                 "A realistic same-day round trip is about ${rupees(ROUND_TRIP_PER_10K)} per ₹10,000.",
             "Beat Nifty" to "The days its kept percent was above the $NIFTY's that day.",
             fall,
-            "Days" to "Paper results only. Percents are of the paper amount, added day by day. Tap a day for its trades; a grey day had no session."
+            "Days" to "Paper results only. Percents are of the paper amount, added day by day. Tap a day for its trades; a grey day had no session; a pending day settles the next weekday morning."
         )
     }
 
-    fun months(days: List<PaperDayDto>): List<PaperMonth> {
+    /** The started session (the strategy's picks) when it is newer than every settled day: it settles at the next weekday's check. */
+    fun pendingDay(picksSession: String?, days: List<PaperDayDto>): LocalDate? {
+        val session = picksSession?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val last = days.mapNotNull { runCatching { LocalDate.parse(it.sessionDate) }.getOrNull() }.maxOrNull()
+        return session.takeIf { last == null || it > last }
+    }
+
+    // marksy-api confirms a session at 03:15 UTC on the next weekday.
+    fun settlesOn(day: LocalDate): LocalDate = generateSequence(day.plusDays(1)) { it.plusDays(1) }.first { it.dayOfWeek != DayOfWeek.SATURDAY && it.dayOfWeek != DayOfWeek.SUNDAY }
+
+    fun pendingCell(day: LocalDate): String = "settles ${MarksyFormat.weekday(settlesOn(day))}"
+
+    fun pendingPill(day: LocalDate): Verdict = Verdict("Settles ${MarksyFormat.weekdayDay(settlesOn(day))}", TrackTone.WARNING)
+
+    fun pendingDescription(day: LocalDate): String = "${MarksyFormat.weekdayDay(day)}: pending, settles ${MarksyFormat.weekdayDay(settlesOn(day))}"
+
+    fun months(days: List<PaperDayDto>, pending: LocalDate? = null): List<PaperMonth> {
         val byDate = days.mapNotNull { d -> runCatching { LocalDate.parse(d.sessionDate) }.getOrNull()?.let { it to d } }.toMap()
-        val first = byDate.keys.minOrNull() ?: return emptyList()
-        val last = byDate.keys.max()
+        val first = (byDate.keys + listOfNotNull(pending)).minOrNull() ?: return emptyList()
+        val last = (byDate.keys + listOfNotNull(pending)).max()
         return generateSequence(YearMonth.from(first)) { it.plusMonths(1) }.takeWhile { it <= YearMonth.from(last) }.map { ym ->
             val weeks = generateSequence(ym.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) { it.plusWeeks(1) }
                 .takeWhile { it <= ym.atEndOfMonth() }
@@ -113,7 +137,11 @@ internal object PaperRecordView {
                 .map { monday ->
                     (0L..4L).map { i ->
                         val d = monday.plusDays(i)
-                        if (YearMonth.from(d) != ym) PaperCell.Blank else byDate[d]?.let { PaperCell.Day(d, it) } ?: PaperCell.Quiet(d)
+                        when {
+                            YearMonth.from(d) != ym -> PaperCell.Blank
+                            d == pending && d !in byDate -> PaperCell.Pending(d)
+                            else -> byDate[d]?.let { PaperCell.Day(d, it) } ?: PaperCell.Quiet(d)
+                        }
                     }
                 }
                 .filter { w -> w.any { it != PaperCell.Blank } }
@@ -145,6 +173,8 @@ internal object PaperRecordView {
         )
     )
 
+    fun pendingPicksCaption(n: Int): String = if (n == 0) "NO PICKS THIS SESSION" else "PICKS · $n · RESULT AFTER IT SETTLES"
+
     fun picksCaption(picks: List<PaperPickDto>): String = if (picks.isNotEmpty() && picks.all { it.short }) "TRADES · SOLD FIRST, BOUGHT BACK" else "TRADES"
 
     /** "Sold at ₹1,234.50 → bought back at ₹1,220.00 · 40 shares"; a short carried from an earlier day names that day. */
@@ -167,8 +197,6 @@ internal object PaperRecordView {
     private fun plural(n: Int, word: String) = if (n == 1) word else "${word}s"
 
     private fun rupees(v: Double) = MarksyFormat.rupees(v, 0)
-
-    private fun whole(v: Double): BigDecimal = BigDecimal.valueOf(abs(v)).setScale(0, RoundingMode.HALF_UP)
 
     private fun tone(v: Double, decimals: Int): TrackTone = when (BigDecimal.valueOf(v).setScale(decimals, RoundingMode.HALF_UP).signum()) {
         1 -> TrackTone.POSITIVE

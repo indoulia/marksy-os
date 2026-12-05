@@ -89,8 +89,11 @@ fun StockDetailScreen(
     }
     // A new symbol (e.g. a tapped peer) opens at its header, not at the previous stock's scroll position.
     val listState = rememberSaveable(symbol, saver = LazyListState.Saver) { LazyListState() }
-    MarksyList(state = listState, modifier = Modifier.background(MarksyTheme.Background)) {
-        item { PriceHeader(instrument, symbol, live) }
+    // Three floating buttons here (search, alerts, trade), so the last card scrolls clear of all three.
+    MarksyList(state = listState, modifier = Modifier.background(MarksyTheme.Background), bottom = oneHandStackBottomPadding(3)) {
+        // One sector for the header and About (phone test 2026-12-05: "Energy" above, "Refineries" below).
+        val sector = com.marksy.os.upstox.UpstoxFundamentals.sector(instrument?.sector, fundamentals.profile?.sector)
+        item { PriceHeader(instrument, symbol, live, sector) }
         // Channels are listed only with a call here, but every engine is, so an engine-only box needs a tip.
         val calls = instrument?.calls?.takeIf { c -> c.engines.any { it.tips.isNotEmpty() } || c.channels.isNotEmpty() }
         calls?.let { c -> item(key = "calls") { CallsBox(c, live.quote?.lastPrice, analysis, onOpenTip, followed, onToggleFollow) } }
@@ -104,11 +107,12 @@ fun StockDetailScreen(
             item { StatsCard(q, live) }
             item { TechnicalCard(live.daily, q.lastPrice) }
             if (live.monthly.size >= 13) item { SeasonalityCard(live.monthly, symbol ?: instrument?.symbol.orEmpty()) }
-            if (q.bids.isNotEmpty() || q.asks.isNotEmpty()) item { DepthCard(q) }
+            // After the close the book is empty on one side and read "0% buyers / 100% sellers" (phone test 2026-12-05).
+            if ((q.bids.isNotEmpty() || q.asks.isNotEmpty()) && com.marksy.os.upstox.UpstoxFeed.isMarketOpen()) item { DepthCard(q) }
         }
         live.key?.let { k -> item(key = "fno-$k") { DerivativesCard(k) } }
         inScreens?.takeIf { it.screens.isNotEmpty() }?.let { s -> item(key = "in-screens") { InScreensCard(s, onOpenScreen) } }
-        fundamentalsContent(fundamentals, live.quote?.lastPrice, onOpenSymbol)
+        fundamentalsContent(fundamentals, live.quote?.lastPrice, onOpenSymbol, sector)
         if (mentions.isNotEmpty()) {
             item { SectionLabel("In your notifications") }
             items(mentions.take(5), key = { "mention-${it.id}" }) { e ->
@@ -144,13 +148,13 @@ private fun RecordAndTestThis(symbol: String, companyName: String?, tracked: Tra
 }
 
 @Composable
-private fun PriceHeader(instrument: InstrumentLifecycleDto?, symbol: String?, live: StockLive) {
+private fun PriceHeader(instrument: InstrumentLifecycleDto?, symbol: String?, live: StockLive, sector: String?) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(instrument?.companyName ?: symbol ?: instrument?.symbol.orEmpty(), color = MarksyTheme.TextPrimary, style = MarksyType.Heading, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
             (instrument?.symbol ?: symbol)?.let { WatchlistButton(it, Modifier.padding(start = MarksySpace.Tight)) }
         }
-        Text(listOfNotNull(instrument?.symbol ?: symbol, instrument?.exchange?.ifBlank { null }, instrument?.sector, live.isin?.let { "ISIN $it" }).joinToString(" · "), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
+        Text(listOfNotNull(instrument?.symbol ?: symbol, instrument?.exchange?.ifBlank { null }, sector, live.isin?.let { "ISIN $it" }).joinToString(" · "), color = MarksyTheme.TextSecondary, style = MarksyType.Small)
         val q = live.quote
         val price = q?.lastPrice ?: instrument?.market?.lastClosePrice
         if (price != null) Row(Modifier.padding(top = MarksySpace.Inner), verticalAlignment = Alignment.Bottom) {
@@ -233,7 +237,7 @@ private fun ChartCard(
         // Ranges sit under the chart, as on Upstox and Groww, so the header keeps room for the move.
         MarksySegmented(
             ChartRange.entries.map { it.label }, range.label, { l -> ChartRange.entries.first { it.label == l }.let(onRangeSelected) },
-            Modifier.fillMaxWidth()
+            Modifier.fillMaxWidth(), segmentPadding = MarksySpace.Hair  // eight ranges: "MAX" was cut to "MA" (phone test 2026-12-05)
         )
     }
 }

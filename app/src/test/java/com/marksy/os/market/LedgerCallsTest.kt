@@ -18,6 +18,10 @@ class LedgerCallsTest {
         assertEquals(LedgerCalls.Tone.NEGATIVE, LedgerCalls.tone(withdrawn))
         assertEquals("−3.00%", LedgerCalls.progressText(withdrawn))
         assertEquals("Invalidated · never entered", LedgerCalls.state(neverEntered))
+        // Phone 2026-12-05: Marksy's own early exits showed no reason at all.
+        assertEquals("Marksy withdrew this call", LedgerCalls.exitReason(tip(status = "SOURCE_EXIT", outcome = "FAILURE", predictionId = 5)))
+        assertNull(LedgerCalls.exitReason(withdrawn))
+        assertNull(LedgerCalls.exitReason(tip(predictionId = 5)))
         assertEquals(LedgerCalls.Tone.MUTED, LedgerCalls.tone(neverEntered))
     }
 
@@ -81,8 +85,8 @@ class LedgerCallsTest {
         assertEquals("INVALIDATED", LedgerCalls.lifecycleWord(prediction("INVALIDATED", null)))
     }
 
-    private fun progress(status: String, reason: String?, value: Double? = null, start: Double? = 33.33, basis: String? = "FINAL", day: String? = "2026-10-14") =
-        LedgerCalls.targetProgress(tip().copy(targetProgress = TargetProgressDto(
+    private fun progress(status: String, reason: String?, value: Double? = null, start: Double? = 33.33, basis: String? = "FINAL", day: String? = "2026-10-14", base: LedgerTipDto = tip()) =
+        LedgerCalls.targetProgress(base.copy(targetProgress = TargetProgressDto(
             "TPR-001", status, reason, value, start, "2026-10-15T04:00:00Z", day?.let { 104.0 }, day, null, "upstox-v3", basis, "CURRENT", null
         )))
 
@@ -118,6 +122,9 @@ class LedgerCallsTest {
         assertEquals("Progress to target: no daily price yet", line("PRICE_UNAVAILABLE", day = null))
         assertEquals("Progress to target paused: the 14 Oct close reached the stop or target, result coming", line("LIFECYCLE_RECONCILIATION_REQUIRED"))
         assertEquals("Progress to target needs a target and a stop", line("INSUFFICIENT_TERMS"))
+        // Phone 2026-12-05: a long-term call with a target and no stop said it needed both.
+        assertEquals("Progress to target needs a stop", progress("UNAVAILABLE", "INSUFFICIENT_TERMS", base = tip().copy(stopLoss = null))!!.line)
+        assertEquals("Progress to target needs a target", progress("UNAVAILABLE", "INSUFFICIENT_TERMS", base = tip().copy(target = null))!!.line)
         assertEquals("Progress to target not shown: the tip's prices are out of order", line("INVALID_GEOMETRY", start = null))
         assertEquals("Progress to target not available", line("SOMETHING_NEW"))
         assertNull(progress("UNAVAILABLE", "AWAITING_ENTRY")!!.share)

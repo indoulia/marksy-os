@@ -40,13 +40,17 @@ internal object SectorBoard {
 
     fun caption(asOf: LocalDate?): String = "SECTORS VS NIFTY 50 · 1M" + (asOf?.let { " · CLOSE ${MarksyFormat.day(it).uppercase()}" } ?: "")
 
+    /** The benchmark strip's window, so its 1M reads apart from You vs Marksy's index-fund line. */
+    fun benchmarkLabel(name: String): String = "$name · close to close"
+
     fun spoken(row: SectorStrengthRowDto): String = row.monthVsNiftyPct?.let { v ->
         "${row.name} ${MarksyFormat.percent(abs(v), 2, signed = false)} ${if (v < 0) "weaker" else "stronger"} than $NIFTY over a month"
     } ?: "${row.name}: no one-month figure yet"
 
     fun notes(): List<Pair<String?, String>> = listOf(
         null to "Each bar is the sector index's move over the last month minus the Nifty 50's over the same days. Right and green: stronger than the Nifty. Left and red: weaker.",
-        null to "Tap a sector for its own moves over a day, a week, a month and three months. From official NSE index closes; it describes what happened, not what comes next."
+        null to "Tap a sector for its own moves over a day, a week, a month and three months. From official NSE index closes; it describes what happened, not what comes next.",
+        null to "Each move is close to close; 1M is 21 sessions back."
     )
 }
 
@@ -60,13 +64,20 @@ internal object ScreenBoard {
     fun line(s: ScreenSummaryDto, asOf: LocalDate?): String =
         (asOf?.let { "${s.matchCount} on ${MarksyFormat.day(it)} · " } ?: "") + "${s.recentCount} in $SESSIONS sessions"
 
-    fun shown(total: Int): Int = minOf(total, SHOWN)
+    fun shown(total: Int, all: Boolean = false): Int = if (all) total else minOf(total, SHOWN)
 
-    fun shownLine(total: Int): String = when {
+    fun shownLine(total: Int, all: Boolean = false): String = when {
         total <= 0 -> "No matches in the last $SESSIONS sessions."
         total == 1 -> "1 match shown."
-        total <= SHOWN -> "All $total matches shown."
+        total <= SHOWN || all -> "All $total matches shown."
         else -> "$SHOWN of $total matches shown."
+    }
+
+    /** The in-place unfold for a screen with more matches than fit folded; null when all already show. */
+    fun toggle(total: Int, all: Boolean): String? = when {
+        total <= SHOWN -> null
+        all -> "Show fewer"
+        else -> "Show all $total"
     }
 
     fun matched(day: LocalDate): String = "matched ${MarksyFormat.day(day)}"

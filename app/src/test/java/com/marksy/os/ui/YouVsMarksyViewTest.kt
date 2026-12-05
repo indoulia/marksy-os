@@ -63,7 +63,8 @@ class YouVsMarksyViewTest {
         assertEquals("23 of 30 days · same-day trades", YouVsMarksyView.sub(fade))
         assertEquals("40 days · held shares", YouVsMarksyView.sub(held))
         assertEquals("3 days · shares and strategies", YouVsMarksyView.sub(you))
-        assertEquals("1 day · index fund", YouVsMarksyView.sub(line(PracticeCompareLine.NIFTY, "Nifty 50", style = "index fund", days = 1)))
+        // Phone 2026-12-05: the Nifty's 1M here and on Overview differed; this line says its window.
+        assertEquals("1 day · index fund from 1 Dec open, after its fee", YouVsMarksyView.sub(line(PracticeCompareLine.NIFTY, "Nifty 50", style = "index fund", days = 1)))
     }
 
     @Test
@@ -135,5 +136,22 @@ class YouVsMarksyViewTest {
         assertTrue(costs, costs.contains("held for days about ₹44 to buy and sell, ₹16 of it the DP charge"))
         assertTrue(costs, costs.contains("Same-day trades about ₹16"))
         assertFalse(YouVsMarksyView.notes(null).first { it.first == "Costs per ₹10,000" }.second.contains("held for days"))
+    }
+
+    // Phone 2026-12-05: two strategies both brown, Marksy and AITradingAgent both magenta, ICICI and 5paisa both blue.
+    @Test
+    fun everyLineHasItsOwnColour() {
+        val lines = listOf(you, fade, held) + listOf("Marksy", "AITradingAgent", "ICICI Direct", "5paisa").map { line(PracticeCompareLine.SOURCE, it) } + nifty
+        val colors = YouVsMarksyView.lineColors(lines)
+        assertEquals(lines.size, colors.values.toSet().size)
+        assertEquals(MarksyTheme.Info, colors.getValue(you.key))
+    }
+
+    // The server starts "All" at the earliest line it was asked for, so only the shown kinds are asked for.
+    @Test
+    fun onlyTheShownKindsAreRequested() {
+        assertEquals(listOf(PracticeCompareLine.YOU, PracticeCompareLine.STRATEGY, PracticeCompareLine.NIFTY), YouVsMarksyView.requestKinds(CompareFilter()))
+        assertEquals(YouVsMarksyView.KINDS, YouVsMarksyView.requestKinds(CompareFilter(sources = true)))
+        assertEquals(YouVsMarksyView.requestKinds(CompareFilter()), YouVsMarksyView.requestKinds(CompareFilter(style = CompareStyle.HELD, only30 = true)))
     }
 }

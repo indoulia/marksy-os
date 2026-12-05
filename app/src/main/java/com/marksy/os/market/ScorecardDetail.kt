@@ -106,7 +106,9 @@ object ScorecardSources {
         val type = d.card.channelType ?: d.recent.firstNotNullOfOrNull { it.channel }?.type
         val engine = d.card.engine ?: (type == MARKSY_TYPE || d.card.channelName.equals(MARKSY_CHANNEL, ignoreCase = true))
         return when {
-            engine -> "Prediction engine · Marksy's own tips"
+            // Phone test 2026-12-05: the Marksy channel holds both engines; the hero title already names an engine.
+            engine && d.entity == ScorecardEntity.CHANNEL.param -> "Marksy · both engines"
+            engine -> "Engine · Marksy's own tips"
             d.entity == ScorecardEntity.CHANNEL.param -> listOfNotNull("Channel", typeLabel(type)).joinToString(" · ")
             else -> listOfNotNull(d.card.channelName, typeLabel(type)).joinToString(" · ").ifEmpty { "Caller" }
         }
