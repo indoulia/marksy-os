@@ -1,5 +1,6 @@
 package com.marksy.os.market
 
+import com.marksy.os.ui.Nifty50
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -189,6 +190,10 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?, private
     suspend fun screen(id: String): MarketDataState<ScreenDetailDto> = daily("screen|$id") { fetch { it.screen(id) } }
 
     suspend fun screensFor(symbol: String): MarketDataState<SymbolScreensDto> = daily("for|$symbol") { fetch { it.screensFor(symbol) } }
+
+    /** The current Nifty 50 members; the built-in list when signed out, offline, or the answer isn't a full 50. */
+    suspend fun nifty50Members(): List<String> =
+        (daily("nifty50") { fetch(emptyCheck = { it.toSet().size != Nifty50.SYMBOLS.size }) { it.nifty50Members() } } as? MarketDataState.Loaded)?.value ?: Nifty50.SYMBOLS
 
     // These change after the close and the 07:00 ingest: a good answer is kept for the IST hour (phone test 2026-12-05: a partial one stuck all day).
     private suspend fun <T : Any> daily(key: String, load: suspend () -> MarketDataState<T>): MarketDataState<T> {

@@ -19,4 +19,10 @@ class Nifty50Test {
         assertFalse("TATAMOTORS" in Nifty50.SYMBOLS)
         assertFalse("HEROMOTOCO" in Nifty50.SYMBOLS)
     }
+
+    @Test
+    fun theBuiltInFallbackHasBseInAndWiproOut() {
+        assertTrue("BSE" in Nifty50.SYMBOLS)
+        assertFalse("WIPRO" in Nifty50.SYMBOLS)
+    }
 }

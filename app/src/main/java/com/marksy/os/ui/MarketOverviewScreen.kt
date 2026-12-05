@@ -48,11 +48,12 @@ internal fun MarketOverviewScreen(
     // The footer's source/freshness wording comes from the feed's own reported state
     // (`/market/live/health`), never a client-invented threshold on `summary.asOf`.
     val summary = (state as? MarketDataState.Loaded)?.value ?: (state as? MarketDataState.Stale)?.value
-    val symbols = remember(summary) {
-        (summary?.let { s -> s.topGainers.map { it.symbol } + s.topLosers.map { it.symbol } }.orEmpty() + Nifty50.SYMBOLS).distinct()
+    val nifty50 = rememberNifty50(repository)
+    val symbols = remember(summary, nifty50) {
+        (summary?.let { s -> s.topGainers.map { it.symbol } + s.topLosers.map { it.symbol } }.orEmpty() + nifty50).distinct()
     }
     val quotes = rememberUpstoxQuotes(symbols)
-    val active = rememberMostActive(Nifty50.SYMBOLS)
+    val active = rememberMostActive(nifty50)
     val streaming = upstoxStreaming() && quotes.isNotEmpty()
     val freshnessLabel = when {
         streaming -> "Prices: your Upstox live feed"
@@ -76,19 +77,19 @@ internal fun MarketOverviewScreen(
             is MarketDataState.Unavailable -> item { EmptyState("Market Intelligence is not configured", "Add a Market API key in More → Configure Gateway.") }
             is MarketDataState.Error -> item { EmptyState("Market data unavailable", state.message) }
             is MarketDataState.Empty -> item { EmptyState("No market data", "Nothing to show right now.") }
-            is MarketDataState.Loaded -> overviewContent(state.value, freshnessLabel, quotes, active, onOpenStock)
-            is MarketDataState.Stale -> overviewContent(state.value, freshnessLabel, quotes, active, onOpenStock)
+            is MarketDataState.Loaded -> overviewContent(state.value, freshnessLabel, quotes, active, nifty50, onOpenStock)
+            is MarketDataState.Stale -> overviewContent(state.value, freshnessLabel, quotes, active, nifty50, onOpenStock)
         }
     }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.overviewContent(
     summary: MarketSummaryDto, freshnessLabel: String, live: Map<String, UpstoxLtp>,
-    active: List<Pair<String, com.marksy.os.upstox.UpstoxQuote>>?, onOpenStock: ((String) -> Unit)?
+    active: List<Pair<String, com.marksy.os.upstox.UpstoxQuote>>?, nifty50: List<String>, onOpenStock: ((String) -> Unit)?
 ) {
     // Open/live state is shown on the page title, not repeated here.
     // Upstox has no movers endpoint, so rank NIFTY 50 constituents by their live change instead.
-    val ranked = Nifty50.SYMBOLS.mapNotNull { s -> live[s]?.takeIf { it.changePct != null }?.let { s to it } }.sortedByDescending { it.second.changePct }
+    val ranked = nifty50.mapNotNull { s -> live[s]?.takeIf { it.changePct != null }?.let { s to it } }.sortedByDescending { it.second.changePct }
     fun movers(list: List<MarketMoverDto>) = list.map { m -> val q = live[m.symbol]; Mover(m.symbol, q?.lastPrice ?: m.price, q?.changePct ?: m.changePercent) }
     val sets = if (ranked.size >= 12) linkedMapOf(
         "Gainers" to ranked.take(MOVERS).map { (s, q) -> Mover(s, q.lastPrice, q.changePct) },

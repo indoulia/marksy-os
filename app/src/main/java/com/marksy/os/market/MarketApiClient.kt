@@ -83,6 +83,8 @@ interface MarketApiClient {
     suspend fun screens(): ScreensDto = throw MarketApiException("Screens are not supported")
     suspend fun screen(id: String): ScreenDetailDto = throw MarketApiException("Screens are not supported")
     suspend fun screensFor(symbol: String): SymbolScreensDto = throw MarketApiException("Screens are not supported")
+    /** The current Nifty 50 member symbols (`/market/indices/nifty-50/members`). */
+    suspend fun nifty50Members(): List<String> = throw MarketApiException("Index members are not supported")
 }
 
 /** [status] is the HTTP status, or 401 when no session exists, so a screen can word the failure instead of showing it. */
@@ -117,6 +119,11 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
 
     override suspend fun indexHistory(name: String, range: String): IndexHistoryDto =
         IndexHistoryDto.parse(getData("$base/market/indices/${encode(name)}/history?range=${encode(range)}"))
+
+    override suspend fun nifty50Members(): List<String> {
+        val symbols = getData("$base/market/indices/nifty-50/members").optJSONArray("symbols")
+        return (0 until (symbols?.length() ?: 0)).mapNotNull { symbols?.optString(it)?.trim()?.ifEmpty { null } }
+    }
 
     override suspend fun sectors(): List<SectorOptionDto> =
         SectorOptionDto.parseList(getDataArray("$base/market/sectors"))
