@@ -43,6 +43,8 @@ import com.marksy.os.intelligence.DashboardSnapshot
 import com.marksy.os.intelligence.NotificationTrend
 import com.marksy.os.clock.ClockZones
 import com.marksy.os.ui.MarksyList
+import com.marksy.os.ui.MarksyNavigationBar
+import com.marksy.os.ui.MarksyNavigationItem
 import com.marksy.os.ui.WorldClockSettings
 import com.marksy.os.weather.Weather
 import com.marksy.os.weather.WeatherRepository
@@ -694,14 +696,14 @@ class MainActivity : ComponentActivity() {
             bottomBar = {
                 Column {
                 CaptureSessionBar()
-                com.marksy.os.ui.MarksyNavigationBar {
+                MarksyNavigationBar {
                     (if (inbox) tabs.indices.toList() else listOf(0, 2, 3, 4)).forEach { index ->
                         val icon = tabs[index].second
                         val label = tabs[index].first
                         // A header page (Plan, Ask, Timeline…) covers the tab, so no tab shows as current.
                         val current = selectedTab == index && !hostOpen
                         val alert = if (inbox && index == 1) inboxSummary.needsYou else 0
-                        com.marksy.os.ui.MarksyNavigationItem(
+                        MarksyNavigationItem(
                             label, icon, current, alert = alert, alertDescription = "$label, $alert need you",
                             onClick = {
                                 // Tapping a tab also closes any open sub-screen (Timeline, Calendar, …).
