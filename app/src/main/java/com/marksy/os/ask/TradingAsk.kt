@@ -15,7 +15,6 @@ import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
 import com.marksy.os.market.StrategyDto
 import com.marksy.os.portfolio.HoldingsSnapshot
-import com.marksy.os.ui.Nifty50
 import com.marksy.os.ui.TipTrack
 import com.marksy.os.ui.TrackTone
 import com.marksy.os.ui.TradingSetupsFilter
@@ -101,7 +100,6 @@ object TradingAsk {
     private const val MAX_ROWS = 5
     // Gainers, then losers.
     private const val MOVERS = 3
-    private val NIFTY50: Set<String> = Nifty50.SYMBOLS.toSet()
     private const val TRUST_MAX = 100.0
     // Same cap as Trading's lists.
     private const val MAX_PAGES = 20
@@ -268,8 +266,10 @@ object TradingAsk {
     private suspend fun marketToday(repo: MarketIntelligenceRepository, index: Index?, today: LocalDate): Answer {
         val s = repo.overview().let { st -> st.orNull() ?: return missing(st, "Marksy's market summary") }
         if (s.indexes.isEmpty() && s.topGainers.isEmpty() && s.topLosers.isEmpty()) return Answer("Marksy's market summary has no figures right now.")
-        val lead = index?.let { i -> s.indexes.firstOrNull { i.names(it.name) } } ?: s.indexes.firstOrNull()
-        val name = index?.takeIf { i -> lead != null && i.names(lead.name) }?.label ?: lead?.name
+        // A question that names no index leads with the Nifty 50, not whichever index moved most.
+        val wanted = index ?: Index.NIFTY50
+        val lead = s.indexes.firstOrNull { wanted.names(it.name) } ?: s.indexes.firstOrNull()
+        val name = wanted.takeIf { lead != null && it.names(lead.name) }?.label ?: lead?.name
         val session = sessionOf(s.asOf)
         val text = when {
             lead == null -> "Today's biggest Nifty 50 movers."
@@ -281,8 +281,9 @@ object TradingAsk {
             .map { Metric("${it.name} ${MarksyFormat.number(it.value)}", MarksyFormat.percent(it.changePct), tone(it.changePct), up(it.changePct)) }
         val sectors = (s.sectorLeaders.take(2) + s.sectorLaggards.take(2)).map { Bar(it.sector, it.averageChangePct, MarksyFormat.percent(it.averageChangePct), tone(it.averageChangePct)) }
         // Nifty 50 stocks only, as Market's movers: the whole-market list led with penny stocks.
-        val movers = nifty50Movers(repo) ?: (s.topGainers.take(MOVERS) + s.topLosers.take(MOVERS))
-            .filter { it.symbol in NIFTY50 }.map { Mover(it.symbol, it.name, it.price, it.changePercent) }
+        val members = repo.nifty50Members()
+        val movers = nifty50Movers(repo, members) ?: (s.topGainers.take(MOVERS) + s.topLosers.take(MOVERS))
+            .filter { it.symbol in members }.map { Mover(it.symbol, it.name, it.price, it.changePercent) }
         val rows = movers.map { m ->
             Row(m.symbol, open = Open.Stock(m.symbol), value = MarksyFormat.percent(m.change), tone = tone(m.change),
                 by = listOfNotNull(m.name?.takeIf { it.isNotBlank() && it != m.symbol }, m.price?.let(MarksyFormat::rupees)).joinToString(" · "))
@@ -293,9 +294,9 @@ object TradingAsk {
 
     private class Mover(val symbol: String, val name: String?, val price: Double?, val change: Double)
 
-    private suspend fun nifty50Movers(repo: MarketIntelligenceRepository): List<Mover>? {
-        val ranked = repo.liveQuotes(Nifty50.SYMBOLS).orNull()?.quotes.orEmpty()
-            .mapNotNull { q -> q.changePercent?.takeIf { q.symbol in NIFTY50 }?.let { Mover(q.symbol, q.name, q.price, it) } }
+    private suspend fun nifty50Movers(repo: MarketIntelligenceRepository, members: List<String>): List<Mover>? {
+        val ranked = repo.liveQuotes(members).orNull()?.quotes.orEmpty()
+            .mapNotNull { q -> q.changePercent?.takeIf { q.symbol in members }?.let { Mover(q.symbol, q.name, q.price, it) } }
             .distinctBy { it.symbol }.sortedByDescending { it.change }
         if (ranked.size < 2 * MOVERS) return null
         return ranked.take(MOVERS) + ranked.takeLast(MOVERS).reversed()

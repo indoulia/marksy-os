@@ -1,5 +1,6 @@
 package com.marksy.os.market
 
+import com.marksy.os.ui.Nifty50
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,6 +21,8 @@ private class FakeMarketApiClient(
     private val screensError: Throwable? = null
 ) : MarketApiClient {
     var screensReads = 0
+    var members: List<String>? = null
+    override suspend fun nifty50Members(): List<String> = members ?: throw MarketApiException("offline")
     override suspend fun screens(): ScreensDto { screensReads++; return screensError?.let { throw it } ?: screensList!! }
     val seenWhileSaving = mutableListOf<Set<FollowKey>?>()
     override suspend fun marketSummary(): MarketSummaryDto = summaryError?.let { throw it } ?: summary!!
@@ -77,6 +80,19 @@ class MarketIntelligenceRepositoryTest {
         assertTrue(first is MarketDataState.Loaded)
         assertEquals(first, second)
         assertEquals(1, ok.screensReads)
+        MarketIntelligenceRepository.forgetDaily()
+    }
+
+    @Test
+    fun nifty50MembersComeFromTheServerAndFallBackToTheBuiltInList() = runBlocking {
+        MarketIntelligenceRepository.forgetDaily()
+        val live = Nifty50.SYMBOLS.drop(1) + "NEWCO"
+        assertEquals(live, MarketIntelligenceRepository(FakeMarketApiClient().apply { members = live }).nifty50Members())
+        MarketIntelligenceRepository.forgetDaily()
+        assertEquals(Nifty50.SYMBOLS, MarketIntelligenceRepository(FakeMarketApiClient()).nifty50Members())
+        assertEquals(Nifty50.SYMBOLS, MarketIntelligenceRepository(client = null).nifty50Members())
+        // An answer that is not a full 50 is not trusted.
+        assertEquals(Nifty50.SYMBOLS, MarketIntelligenceRepository(FakeMarketApiClient().apply { members = live.take(10) }).nifty50Members())
         MarketIntelligenceRepository.forgetDaily()
     }
 

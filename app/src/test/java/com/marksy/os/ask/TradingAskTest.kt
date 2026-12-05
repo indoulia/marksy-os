@@ -188,6 +188,31 @@ class TradingAskTest {
         assertEquals("Bank Nifty fell 0.50% on 4 Dec.", ask("How did Bank Nifty do today?", fake, on = LocalDate.of(2026, 12, 5)).text)
     }
 
+    // Phone 2026-12-05: "How is the market today?" led with Bank Nifty because it moved most.
+    @Test
+    fun aGeneralMarketQuestionLeadsWithNifty50ButANamedIndexStillLeads() {
+        val fake = Fake().apply { summary = summary().let { it.copy(indexes = it.indexes.reversed() + IndexQuoteDto("SENSEX", 85000.0, 1.33, null)) } }
+
+        assertEquals("Nifty 50 is up 0.20%.", ask("How is the market today?", fake).text)
+        assertEquals("Bank Nifty is down 0.50%.", ask("How is Bank Nifty today?", fake).text)
+        assertEquals("Sensex is up 1.33%.", ask("How is the Sensex today?", fake).text)
+    }
+
+    @Test
+    fun todaysMoversUseTheLiveNifty50ListAndFallBackToTheBuiltInOne() {
+        MarketIntelligenceRepository.forgetDaily()
+        val quoted = mutableListOf<List<String>?>()
+        val live = List(50) { "LIVE$it" }
+        val fake = object : Fake() {
+            override suspend fun liveQuotes(symbols: List<String>?): LiveQuotesResponseDto { quoted += symbols; return super.liveQuotes(symbols) }
+            override suspend fun nifty50Members(): List<String> = live
+        }.apply { summary = summary(); quotes = LiveQuotesResponseDto("2026-12-04T10:00:00Z", "CLOSED", live.mapIndexed { i, s -> quote(s, i - 25.0) } + quote("WIPRO", 50.0)) }
+
+        assertEquals("LIVE49", ask("How is the market today?", fake).rows.first().title)
+        assertEquals(live, quoted.single())
+        MarketIntelligenceRepository.forgetDaily()
+    }
+
     @Test
     fun tipsThatCameInHonourThePeriod() {
         val fake = Fake().apply {
