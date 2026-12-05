@@ -198,7 +198,7 @@ object TradingAsk {
     private suspend fun setups(repo: MarketIntelligenceRepository): Answer {
         val all = pages { c -> repo.activePredictions(c).map { it.items to it.nextCursor } }.let { s -> s.orNull() ?: return missing(s, "Marksy's setups") }
         val setups = all.filter { LedgerCalls.isLive(it) && it.ledger?.let(TipTrack::waiting) != false }.distinctBy { it.predictionId }
-        val link = Link("Open Setups", Open.Trading(TradingSetupsFilter))
+        val link = Link("Open setups", Open.Trading(TradingSetupsFilter))
         if (setups.isEmpty()) return empty("Marksy has no setups waiting to buy right now.", link)
         // With cards, the text is one line the cards can't give; names and levels are in the cards.
         val engine = repo.scorecards(ScorecardEntity.ENGINE, ScorecardQuery(entity = ScorecardEntity.ENGINE)).orNull()?.items?.let(::predictionEngineCard)
@@ -218,12 +218,12 @@ object TradingAsk {
             .distinctBy { it.tipId }.sortedByDescending { it.firstSeenAt }
         val basis = "Based on your tip record · ${label.replaceFirstChar { it.titlecase(Locale.ROOT) }}"
         if (tips.isEmpty()) return empty("No tips came in $label.", basis = basis)
-        return Answer("${count(tips.size, "tip")} came in $label.", tips.take(MAX_ROWS).map(::tipRow), shown(basis, tips.size), Link("Open Trading", Open.Trading(TradingTipsFilter)))
+        return Answer("${count(tips.size, "tip")} came in $label.", tips.take(MAX_ROWS).map(::tipRow), shown(basis, tips.size), Link("Open trading", Open.Trading(TradingTipsFilter)))
     }
 
     private suspend fun openTips(repo: MarketIntelligenceRepository): Answer {
         val tips = myTips(repo, "ACTIVE").let { s -> s.orNull() ?: return missing(s, "your tips") }.map { it.tip }.filter(LedgerCalls::isOpen)
-        val link = Link("Open Trading", Open.Trading(TradingTipsFilter))
+        val link = Link("Open trading", Open.Trading(TradingTipsFilter))
         if (tips.isEmpty()) return empty("You have no open tips.", link)
         val waiting = tips.count(TipTrack::waiting)
         val checking = tips.count(LedgerCalls::isPendingCheck)
@@ -294,7 +294,7 @@ object TradingAsk {
                 by = listOfNotNull(m.name?.takeIf { it.isNotBlank() && it != m.symbol }, m.price?.let(MarksyFormat::rupees)).joinToString(" · "))
         }
         val basis = listOfNotNull("Marksy's market summary", asOf(s.asOf), "movers from the Nifty 50".takeIf { rows.isNotEmpty() }).joinToString(" · ")
-        return Answer(text, rows, basis, Link("Open Market", Open.Market), indexes, sectors)
+        return Answer(text, rows, basis, Link("Open market", Open.Market), indexes, sectors)
     }
 
     private class Mover(val symbol: String, val name: String?, val price: Double?, val change: Double)
@@ -321,7 +321,7 @@ object TradingAsk {
         val bars = (listOf(lead to m) + others).takeIf { it.size > 1 }?.map { (i, mv) -> Bar(i.label, mv.pct, MarksyFormat.percent(mv.pct), tone(mv.pct)) }.orEmpty()
         return Answer(
             "${lead.label} ${moved(m.pct)} ${w.label}.", basis = "Index daily closes · ${MarksyFormat.day(m.from)} to ${MarksyFormat.day(m.to)}",
-            link = Link("Open Market", Open.Market), metrics = listOf(Metric("${lead.label} ${MarksyFormat.number(m.close)}", MarksyFormat.percent(m.pct), tone(m.pct), up(m.pct))),
+            link = Link("Open market", Open.Market), metrics = listOf(Metric("${lead.label} ${MarksyFormat.number(m.close)}", MarksyFormat.percent(m.pct), tone(m.pct), up(m.pct))),
             bars = bars, followUps = listOf(MARKET_TODAY)
         )
     }
@@ -427,11 +427,11 @@ object TradingAsk {
             Row(h.symbol, open = Open.Stock(h.symbol), value = MarksyFormat.signedRupees(pnl), tone = tone(pnl),
                 by = "${h.quantity} shares · average ${MarksyFormat.rupees(h.averageCost.toDouble())}")
         }
-        return Answer("Your practice portfolio is worth ${MarksyFormat.rupees(total)}.", rows, "Practice money, not real", Link("Open Practice", Open.Practice), metrics)
+        return Answer("Your practice portfolio is worth ${MarksyFormat.rupees(total)}.", rows, "Practice money, not real", Link("Open practice", Open.Practice), metrics)
     }
 
     private fun holdings(snapshot: HoldingsSnapshot?): Answer {
-        val link = Link("Open Portfolio", Open.Holdings)
+        val link = Link("Open portfolio", Open.Holdings)
         val held = snapshot?.holdings.orEmpty()
         if (snapshot == null || held.isEmpty()) return Answer("Connect Upstox to see your holdings.", link = link, status = Status.SIGN_IN, note = "Connect Upstox in Settings; holdings stay on this phone.")
         val value = held.sumOf { it.lastPrice * it.quantity }
@@ -458,7 +458,7 @@ object TradingAsk {
             if (s == MarketDataState.Empty) return empty("Marksy has no strategies listed yet.")
             s.orNull() ?: return missing(s, "Marksy's strategies")
         }
-        return Answer("Marksy has ${count(list.size, "strategy")} on paper.", list.take(MAX_ROWS).map(::strategyRow), "Paper results after costs", Link("Open Strategies", Open.Strategies))
+        return Answer("Marksy has ${count(list.size, "strategy")} on paper.", list.take(MAX_ROWS).map(::strategyRow), "Paper results after costs", Link("Open strategies", Open.Strategies))
     }
 
     private fun strategyRow(s: StrategyDto): Row {
@@ -617,7 +617,12 @@ object TradingAsk {
 
     private fun seenOn(t: LedgerTipDto): LocalDate? = runCatching { OffsetDateTime.parse(t.firstSeenAt).atZoneSameInstant(IST).toLocalDate() }.getOrNull()
 
-    private fun day(iso: String): String = runCatching { MarksyFormat.day(LocalDate.parse(iso)) }.getOrDefault(iso)
+    // A session day comes as "2026-12-04", a zoned IST midnight, or a bare midnight ("2026-12-04T00:00:00"); all name the day.
+    private fun day(iso: String): String {
+        val date = runCatching { LocalDate.parse(iso) }.getOrNull() ?: sessionOf(iso)
+            ?: runCatching { java.time.LocalDateTime.parse(iso).toLocalDate() }.getOrNull()
+        return date?.let(MarksyFormat::day) ?: iso
+    }
 
     // Marksy anchors a session's figures at midnight IST of its day (EPIC-335): that names the session, not a time of 00:00.
     private fun sessionOf(iso: String): LocalDate? =

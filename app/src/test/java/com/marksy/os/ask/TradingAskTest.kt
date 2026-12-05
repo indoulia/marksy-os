@@ -397,6 +397,14 @@ class TradingAskTest {
         assertEquals(TradingAsk.NO_ADVICE, ask("What should I buy?", Fake()).text)
     }
 
+    // Phone 2026-12-05: the server sends the session day with a midnight time, which showed raw.
+    @Test
+    fun aSessionDayWithATimeReadsAsADay() {
+        val fake = Fake().apply { instruments["TCS"] = InstrumentLifecycleDto("TCS", "Tata Consultancy", "NSE", null, true, InstrumentMarketDto(3100.0, "2026-12-04T00:00:00", "FRESH"), 0, 0, emptyList()) }
+
+        assertEquals("Tata Consultancy last closed at ₹3,100.00 on 4 Dec.", ask("tips on TCS", fake).text)
+    }
+
     @Test
     fun whatIsNotInTheAppIsSaidNeverInvented() {
         val unknown = ask("How is xyzzy doing?", Fake())

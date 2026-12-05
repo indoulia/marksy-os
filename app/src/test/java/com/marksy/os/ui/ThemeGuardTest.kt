@@ -102,6 +102,32 @@ class ThemeGuardTest {
         assertTrue("Let the name wrap: maxLines = 2, overflow = TextOverflow.Ellipsis\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
+    // Owner 2026-12-05: one wording; a button, header, card or link label is sentence case ("Manage account"), names aside.
+    @Test
+    fun labelsAreSentenceCase() {
+        val call = Regex("""(?<![A-Za-z.])(?:MarksyButton|SettingsCard|SectionLabel|MarksyCardHeader|EmptyState|Pill|Link|Collapsible)\(""")
+        val literal = Regex(""""((?:[^"\\$]|\\.|\$\{[^}]*\}|\$\w+)*)"""")
+        val names = setOf(
+            "Marksy", "Upstox", "Nifty", "Sensex", "Gemma", "Kaggle", "Google", "Gmail", "Telegram", "India", "Android",
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+        )
+        val root = File("src/main/java")
+        val problems = root.walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            val code = file.readText()
+            call.findAll(code).flatMap { m ->
+                var depth = 0
+                var end = m.range.last + 1
+                while (end < code.length && !(depth == 0 && (code[end] == ',' || code[end] == ')'))) { when (code[end]) { '(' -> depth++; ')' -> depth-- }; end++ }
+                literal.findAll(code.substring(m.range.last + 1, end)).mapNotNull { lit ->
+                    val bad = lit.groupValues[1].split(' ').filter { w -> w.any(Char::isLetter) }.drop(1).map { it.trim('.', ',', '?', '!', ':', '…', '›', '(', ')') }
+                        .firstOrNull { it.matches(Regex("[A-Z][a-z]+")) && it !in names }
+                    bad?.let { "${file.relativeTo(root).invariantSeparatorsPath}:${code.take(m.range.first).count { c -> c == '\n' } + 1} \"${lit.groupValues[1]}\"" }
+                }
+            }
+        }.toList()
+        assertTrue("Write labels in sentence case:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+
     // The theme files declare the tokens and their components use them: a dp or sp number sits only on a token's own line.
     @Test
     fun themeComponentsUseTokens() {

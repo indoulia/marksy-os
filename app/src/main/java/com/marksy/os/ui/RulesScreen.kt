@@ -58,7 +58,7 @@ fun RulesScreen(padding: PaddingValues) {
                     Text("THEN", color = MarksyTheme.PrimaryEmerald, fontWeight = FontWeight.Bold, style = MarksyType.Small, modifier = Modifier.width(MarksySize.ColumnNarrow))
                     Text("Send to Trading Dashboard", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
                 }
-                MarksyButton("+ Add Custom Rule", onClick = { editingRule = null; showEditor = true }, modifier = Modifier.fillMaxWidth())
+                MarksyButton("+ Add custom rule", onClick = { editingRule = null; showEditor = true }, modifier = Modifier.fillMaxWidth())
             }
         }
 

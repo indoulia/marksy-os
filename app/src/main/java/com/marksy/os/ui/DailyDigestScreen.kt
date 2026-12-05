@@ -97,7 +97,7 @@ fun DailyDigestScreen(
                 }
 
                 MarksyButton(
-                    "Share Digest",
+                    "Share digest",
                     onClick = {
                         val send = Intent(Intent.ACTION_SEND)
                             .setType("text/plain")
