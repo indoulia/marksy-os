@@ -69,7 +69,7 @@ internal fun PaperRecordCard(r: PaperRecordDto, onDay: (PaperDayDto) -> Unit) {
 
 /** The three figures in one line over one bar: the kept part of the gain in green, the part costs took in amber. */
 @Composable
-private fun MoneyStripView(m: MoneyStrip) {
+internal fun MoneyStripView(m: MoneyStrip) {
     Column(
         Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "${m.earned}, ${m.costs}, ${m.kept}" },
         verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)
@@ -90,13 +90,18 @@ private fun MoneyStripView(m: MoneyStrip) {
 }
 
 /** The cost total, and its parts as pills when the server could rebuild them. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CostsBlock(cost: Double?, parts: PaperCostPartsDto?) {
     val caption = PaperRecordView.costsCaption(cost, parts != null) ?: return
+    CostPills(caption, PaperRecordView.costParts(parts))
+}
+
+/** A costs caption over its parts as amber pills. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CostPills(caption: String?, pills: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
-        Text(caption, color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val pills = PaperRecordView.costParts(parts)
+        caption?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         if (pills.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             pills.forEach { VerdictPill(it, TrackTone.WARNING, small = true) }
         }

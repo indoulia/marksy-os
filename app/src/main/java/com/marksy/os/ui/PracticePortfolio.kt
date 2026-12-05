@@ -133,6 +133,7 @@ internal fun PracticePortfolioScreen(
 ) {
     var version by remember { mutableIntStateOf(0) }
     val load = rememberPracticeBook(repository, version)
+    val compare = rememberYouVsMarksy(repository, version)
     val notice = rememberNotice()
     val scope = rememberCoroutineScope()
     val orders = remember { mutableStateListOf<PracticeOrderDto>() }
@@ -176,7 +177,7 @@ internal fun PracticePortfolioScreen(
     val now = Instant.now()
     val page = PracticePage(
         orders = orders.toList(), ordersKnown = ordersFailure == null, ordersFailure = ordersFailure, hasMoreOrders = cursor != null, follows = follows,
-        allShares = allShares, pastOpen = pastOpen, now = now
+        allShares = allShares, pastOpen = pastOpen, now = now, compare = compare.takeIf { it.data != null }
     )
     val actions = PracticeActions(
         onHolding = { detail = it }, onToggleShares = { allShares = !allShares }, onTogglePast = { pastOpen = !pastOpen },
@@ -274,7 +275,9 @@ internal fun PracticePortfolioScreen(
 /** What the page lists once loaded; [ordersKnown] false when the order list failed (its old rows are not trusted). */
 internal class PracticePage(
     val orders: List<PracticeOrderDto>, val ordersKnown: Boolean, val ordersFailure: String?, val hasMoreOrders: Boolean,
-    val follows: List<PracticeFollowDto>?, val allShares: Boolean, val pastOpen: Boolean, val now: Instant
+    val follows: List<PracticeFollowDto>?, val allShares: Boolean, val pastOpen: Boolean, val now: Instant,
+    /** You vs Marksy, only once it has something to show. */
+    val compare: YouVsMarksyState? = null
 )
 
 internal class PracticeActions(
@@ -288,7 +291,7 @@ internal fun LazyListScope.practiceItems(book: PracticeBook, page: PracticePage,
     val known = if (page.ordersKnown) page.orders else null
     when {
         allOrders -> allOrderItems(page, actions)
-        PracticeGlance.fresh(book, known, page.follows) -> freshItems(book, actions)
+        PracticeGlance.fresh(book, known, page.follows) -> freshItems(book, page, actions)
         else -> activeItems(book, page, actions)
     }
 }
@@ -297,6 +300,7 @@ private fun LazyListScope.activeItems(book: PracticeBook, page: PracticePage, ac
     val known = if (page.ordersKnown) page.orders else null
     val sections = PracticeGlance.sections(book, known, page.follows)
     item(key = "money") { MoneyCard(book, PracticeGlance.figures(book, page.follows)) }
+    page.compare?.let { c -> item(key = "compare") { YouVsMarksyCard(c, book.account.chargeRates) } }
     if (sections.shares) {
         val more = PracticeGlance.moreThanTop(book.holdings)
         item(key = "shares-label") {
@@ -331,7 +335,7 @@ private fun LazyListScope.activeItems(book: PracticeBook, page: PracticePage, ac
     item(key = "bottom") { BottomRow(actions.onRules, actions.onReset) }
 }
 
-private fun LazyListScope.freshItems(book: PracticeBook, actions: PracticeActions) {
+private fun LazyListScope.freshItems(book: PracticeBook, page: PracticePage, actions: PracticeActions) {
     item(key = "hero") { Hero(book.account.startingCash) }
     item(key = "start-label") { SectionLabel("Start with one", rule = false) }
     item(key = "start") {
@@ -341,6 +345,7 @@ private fun LazyListScope.freshItems(book: PracticeBook, actions: PracticeAction
             StartTile(Icons.Default.Replay, MarksyTheme.EmailBlue, MarksyTheme.BadgeEmailBg, "Test a rule", "Pick a stock, try it on past prices", actions.onTestRule)
         }
     }
+    page.compare?.let { c -> item(key = "compare") { YouVsMarksyCard(c, book.account.chargeRates) } }
     item(key = "bottom") { BottomRow(actions.onRules, null) }
 }
 
@@ -582,6 +587,7 @@ private fun OrderRow(o: PracticeOrderDto, now: Instant, onCancel: () -> Unit) {
             if (o.pending && at(o.fillDueAt)?.isAfter(now) == true) TapText("Cancel", MarksyTheme.TextPrimary, onCancel, description = "Cancel $title", pill = true)
             else VerdictPill(PracticeGlance.statusWord(o), tone, small = true)
         }
+        OrderCharges(o, Modifier.padding(start = MarksySize.Avatar + MarksySpace.Gap, top = MarksySpace.Inner))
     }
 }
 

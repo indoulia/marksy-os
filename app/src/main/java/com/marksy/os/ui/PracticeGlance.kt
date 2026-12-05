@@ -2,6 +2,7 @@ package com.marksy.os.ui
 
 import com.marksy.os.MarksyFormat
 import com.marksy.os.market.PracticeAccountDto
+import com.marksy.os.market.PracticeChargeRates
 import com.marksy.os.market.PracticeFollowDto
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.practice.PracticeBook
@@ -179,12 +180,21 @@ internal object PracticeGlance {
             "Prices" to "Real NSE prices. Without a live price, an order placed on a market day between 09:07 and 15:30 fills at that day's " +
                 "official close; at other times, at the next official open.",
             "Live fills" to "With your Upstox feed streaming between 09:15 and 15:30, an order can fill at once at your live price.",
-            "Costs" to "Each buy and each sell pays $rate of its value, like a broker's charges.",
+            "Costs" to (a?.chargeRates?.let(::realCosts) ?: "Each buy and each sell pays $rate of its value, like a broker's charges."),
             "Set aside" to "A waiting buy holds its cost until it fills or you cancel it. Following a strategy holds its amount until you stop.",
             "Values" to "Shares count at your live Upstox price while it streams, otherwise at the last close.",
             "Your broker" to "Practice money only. Nothing reaches your broker or Upstox.",
             "Reset" to "Reset puts back $start and clears your shares, orders and strategies."
         )
+    }
+
+    // docs/practice-mode.md "Cost rule", in rupees on ₹10,000 from the server's own rates.
+    private fun realCosts(r: PracticeChargeRates): String {
+        val tenK = BigDecimal(10_000)
+        fun rupees(v: BigDecimal) = MarksyFormat.rupees(v.toDouble())
+        return "Each fill pays real delivery costs at a discount broker: STT, exchange and SEBI fees, GST, stamp duty on a buy, " +
+            "a ${rupees(r.dpInr)} DP charge on a sale, and a small price slip. ₹10,000 of shares costs about " +
+            "${rupees(PracticeCost.charge(r, TradeSide.BUY, tenK).total)} to buy and ${rupees(PracticeCost.charge(r, TradeSide.SELL, tenK).total)} to sell."
     }
 
     fun orderTitle(o: PracticeOrderDto): String {

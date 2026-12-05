@@ -30,6 +30,7 @@ import com.marksy.os.market.PracticeAccountDto
 import com.marksy.os.market.PracticeCopy
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.market.PracticeOrderRequest
+import com.marksy.os.practice.PracticeChargeCopy
 import com.marksy.os.practice.PracticeCost
 import com.marksy.os.practice.PracticeOrderCopy
 import com.marksy.os.practice.PracticeQuotes
@@ -79,7 +80,8 @@ internal fun PracticeTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
     val quote = holidays?.let { PracticeQuotes.eligible(quotes[intent.symbol], feed, now, it) }
     val loaded = (account as? MarketDataState.Loaded)?.value
     val price = quote?.price ?: intent.price?.takeIf { it.isFinite() && it > 0 }?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP) }
-    val estimate = if (price != null && quantity != null) PracticeCost.estimate(price, quantity, side, loaded?.costRatePerSide ?: PracticeCost.RATE_PER_SIDE) else null
+    // The server's own rates make the estimate the fill to the paisa; an older server still charges the flat rate.
+    val estimate = if (price != null && quantity != null) PracticeCost.estimate(price, quantity, side, loaded?.costRatePerSide ?: PracticeCost.RATE_PER_SIDE, loaded?.chargeRates) else null
     val short = side == TradeSide.BUY && loaded != null && estimate != null && estimate.total > loaded.availableCash
     var placing by remember { mutableStateOf(false) }
     var failure by remember(intent) { mutableStateOf<String?>(null) }
@@ -123,9 +125,14 @@ internal fun PracticeTicketSheet(intent: TradeIntent, onDismiss: () -> Unit) {
                         MarksyIconButton(Icons.Default.Add, "More", { quantityText = "${(quantity ?: 0) + 1}"; failure = null }, tint = MarksyTheme.TextPrimary, raised = true)
                     }
                     estimate?.let { e ->
-                        val rate = (loaded?.costRatePerSide ?: PracticeCost.RATE_PER_SIDE).toDouble() * 100
                         Line("Order value", MarksyFormat.rupees(e.tradedValue.toDouble()))
-                        Line("Charges (${MarksyFormat.percent(rate, 3, signed = false)})", MarksyFormat.rupees(e.cost.toDouble()))
+                        if (e.parts != null) {
+                            Line("Charges", MarksyFormat.rupees(e.cost.toDouble()))
+                            CostPills(null, PracticeChargeCopy.pills(e.parts, paise = true))
+                        } else {
+                            val rate = (loaded?.costRatePerSide ?: PracticeCost.RATE_PER_SIDE).toDouble() * 100
+                            Line("Charges (${MarksyFormat.percent(rate, 3, signed = false)})", MarksyFormat.rupees(e.cost.toDouble()))
+                        }
                         Line(if (side == TradeSide.BUY) "You pay about" else "You get about", MarksyFormat.rupees(e.total.toDouble()), bold = true)
                     }
                     if (intent.target != null || intent.stop != null) Line(
@@ -176,6 +183,7 @@ private fun PlacedOrder(order: PracticeOrderDto, account: PracticeAccountDto?, a
         Icon(orderIcon(order), contentDescription = null, tint = trackColor(SheetVisuals.orderTone(order)), modifier = Modifier.size(MarksySize.AvatarLarge))
         Text(PracticeOrderCopy.line(order, Instant.now()), color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, textAlign = TextAlign.Center)
         VerdictPill(SheetVisuals.orderPill(order, approx), TrackTone.NEUTRAL)
+        OrderCharges(order)
     }
     OrderSteps(SheetVisuals.orderSteps(order, PracticeSession.IST, Instant.now()))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {

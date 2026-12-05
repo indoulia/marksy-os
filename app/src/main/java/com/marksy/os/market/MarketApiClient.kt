@@ -58,6 +58,8 @@ interface MarketApiClient {
     suspend fun placePracticeOrder(order: PracticeOrderRequest, idempotencyKey: String): PracticeOrderDto = throw MarketApiException("Practice is not supported")
     suspend fun cancelPracticeOrder(orderId: String): PracticeOrderDto = throw MarketApiException("Practice is not supported")
     suspend fun resetPractice(): PracticeAccountDto = throw MarketApiException("Practice is not supported")
+    /** You vs Marksy (`/me/practice/compare`): [amount] rupees on every line over [period] (1M, 3M, 6M or MAX); reads only. */
+    suspend fun practiceCompare(amount: Int, period: String): PracticeCompareDto = throw MarketApiException("Practice is not supported")
     /** Test this: one pre-set rule on one stock's past official daily prices (`/me/rule-backtest`); reads only. */
     suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = throw MarketApiException("Test this is not supported")
     /** One tip, and a source's closed tips, after costs against the Nifty 50 (`/tips/{id}/against-index`, `/scorecards/{entity}/{id}/against-index`). */
@@ -238,6 +240,9 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
         PracticeOrderDto.parse(execute("$base/me/practice/orders/${encode(orderId)}/cancel", method = "POST").getJSONObject("data"))
 
     override suspend fun resetPractice(): PracticeAccountDto = PracticeAccountDto.parse(execute("$base/me/practice/reset", method = "POST").getJSONObject("data"))
+
+    override suspend fun practiceCompare(amount: Int, period: String): PracticeCompareDto =
+        PracticeCompareDto.parse(getData("$base/me/practice/compare?amount=$amount&period=${encode(period)}"))
 
     override suspend fun ruleBacktest(request: RuleBacktestRequest): RuleBacktestDto = RuleBacktestDto.parse(getData("$base/me/rule-backtest?${request.query()}"))
 

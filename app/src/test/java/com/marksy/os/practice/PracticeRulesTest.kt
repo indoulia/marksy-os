@@ -1,6 +1,8 @@
 package com.marksy.os.practice
 
 import com.marksy.os.market.PracticeAccountDto
+import com.marksy.os.market.PracticeChargeRates
+import com.marksy.os.market.PracticeCostParts
 import com.marksy.os.market.PracticeHoldingDto
 import com.marksy.os.market.PracticeOrderDto
 import com.marksy.os.market.PracticeQuote
@@ -110,6 +112,55 @@ class PracticeRulesTest {
         // The server rounds half up to the paisa: 0.045 is 0.05.
         assertEquals(BigDecimal("0.05"), PracticeCost.estimate(BigDecimal("20.00"), 1, TradeSide.BUY).cost)
         assertEquals(BigDecimal("0.50"), PracticeCost.estimate(BigDecimal("100"), 1, TradeSide.BUY, BigDecimal("0.005")).cost)
+    }
+
+    // marksy-api's delivery rates at the zero-brokerage broker, tier-2 price slip (test_practice_routes.py's fills).
+    private val rates = PracticeChargeRates(
+        buy = mapOf("brokerInr" to "0.0", "sttInr" to "0.001", "exchangeSebiInr" to "0.0000317", "gstInr" to "0.000005706", "stampInr" to "0.00015", "slippageInr" to "0.0003")
+            .mapValues { BigDecimal(it.value) },
+        sell = mapOf("brokerInr" to "0.0", "sttInr" to "0.001", "exchangeSebiInr" to "0.0000317", "gstInr" to "0.000005706", "stampInr" to "0.0", "slippageInr" to "0.0003")
+            .mapValues { BigDecimal(it.value) },
+        dpInr = BigDecimal("15.93")
+    )
+
+    @Test
+    fun withTheServersRatesTheEstimateIsTheFillToThePaisa() {
+        val buy = PracticeCost.estimate(BigDecimal("102.50"), 10, TradeSide.BUY, rates = rates)
+        assertEquals(BigDecimal("1025.00"), buy.tradedValue)
+        // Each part rounded half up on its own: STT 1.025 is 1.03, stamp 0.15375 is 0.15, slip 0.3075 is 0.31.
+        assertEquals(BigDecimal("1.53"), buy.cost)
+        assertEquals(BigDecimal("1026.53"), buy.total)
+        assertEquals(BigDecimal("1.03"), buy.parts!!.parts["sttInr"])
+        assertEquals(BigDecimal("0.00"), buy.parts!!.parts["dpInr"])
+        val sell = PracticeCost.estimate(BigDecimal("110.00"), 10, TradeSide.SELL, rates = rates)
+        assertEquals(BigDecimal("17.40"), sell.cost)
+        assertEquals(BigDecimal("15.93"), sell.parts!!.parts["dpInr"])
+        assertEquals(BigDecimal("0.00"), sell.parts!!.parts["stampInr"])
+        assertEquals(BigDecimal("1082.60"), sell.total)
+    }
+
+    @Test
+    fun anOldServerWithoutRatesKeepsTheFlatRate() {
+        val e = PracticeCost.estimate(BigDecimal("101.35"), 10, TradeSide.BUY, BigDecimal("0.00225"), rates = null)
+        assertEquals(BigDecimal("2.28"), e.cost)
+        assertNull(e.parts)
+    }
+
+    @Test
+    fun chargePillsAreBiggestFirstWithoutZerosInPaiseForAnOrder() {
+        val parts = PracticeCostParts(
+            mapOf("brokerInr" to "0.00", "sttInr" to "10.00", "exchangeSebiInr" to "0.32", "gstInr" to "0.06", "stampInr" to "1.50",
+                "slippageInr" to "3.00", "dpInr" to "15.93", "fundInr" to "0.00").mapValues { BigDecimal(it.value) }
+        )
+        assertEquals(
+            listOf("DP ₹15.93", "STT ₹10", "Price slip ₹3", "Stamp ₹1.50", "Exchange & SEBI ₹0.32", "GST ₹0.06"),
+            PracticeChargeCopy.pills(parts, paise = true)
+        )
+        // A period's total in whole rupees: a part under 50 paise rounds to ₹0 and is left out.
+        assertEquals(listOf("DP ₹16", "STT ₹10", "Price slip ₹3", "Stamp ₹2"), PracticeChargeCopy.pills(parts, paise = false))
+        assertEquals(emptyList<String>(), PracticeChargeCopy.pills(null, paise = true))
+        assertEquals("Charges ₹30.81", PracticeChargeCopy.total(parts.total))
+        assertEquals("Charges ₹2", PracticeChargeCopy.total(BigDecimal("2.00")))
     }
 
     private val account = PracticeAccountDto(

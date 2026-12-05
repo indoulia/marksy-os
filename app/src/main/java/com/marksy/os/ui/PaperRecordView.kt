@@ -35,7 +35,7 @@ internal object PaperRecordView {
     private const val DASH = "—"
     private const val NIFTY = "Nifty 50"
     // A realistic intraday round trip (brokerage, STT, exchange and SEBI, GST, stamp, price slip) per ₹10,000 traded.
-    private const val ROUND_TRIP_PER_10K = 16.0
+    const val ROUND_TRIP_PER_10K = 16.0
 
     fun shown(state: MarketDataState<PaperRecordDto>): PaperRecordDto? = (state as? MarketDataState.Loaded)?.value?.takeIf { it.days.isNotEmpty() }
 
