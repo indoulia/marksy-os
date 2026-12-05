@@ -8,22 +8,25 @@ import com.marksy.os.market.LedgerCalls
 import com.marksy.os.market.LedgerTipDto
 import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
-import com.marksy.os.market.ScorecardBodyDto
+import com.marksy.os.market.ScorecardCountsDto
 import com.marksy.os.market.ScorecardEntity
 import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
 import com.marksy.os.market.StrategyDto
 import com.marksy.os.portfolio.HoldingsSnapshot
 import com.marksy.os.ui.TipTrack
+import com.marksy.os.ui.TrackTone
 import com.marksy.os.ui.TradingSetupsFilter
 import com.marksy.os.ui.TradingTipsFilter
 import com.marksy.os.ui.map
 import com.marksy.os.ui.predictionEngineCard
+import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.abs
 
 /** Trading-only Ask (owner 2026-12-04): a fixed set of questions answered from Marksy's trading data and cached holdings, never advice. */
 object TradingAsk {
@@ -43,9 +46,32 @@ object TradingAsk {
         data class Strategy(val versionId: Int, val label: String) : Open
     }
 
-    data class Row(val title: String, val body: String, val meta: String, val open: Open? = null)
+    /**
+     * A compact row: [tag] (BUY or SELL) and [title] (a symbol chip when [open] is a stock), [by] beside them, [value] as a pill
+     * coloured by [tone] at the end; [body] and [meta] are the lines under it.
+     */
+    data class Row(
+        val title: String, val body: String = "", val meta: String = "", val open: Open? = null,
+        val value: String? = null, val tone: TrackTone = TrackTone.NEUTRAL, val tag: String? = null, val by: String? = null
+    )
     data class Link(val label: String, val open: Open)
-    data class Answer(val text: String, val rows: List<Row> = emptyList(), val basis: String? = null, val link: Link? = null)
+
+    /** A figure as a pill: [label], then [value] in its [tone]; [up] adds a rising or falling arrow. */
+    data class Metric(val label: String, val value: String, val tone: TrackTone = TrackTone.NEUTRAL, val up: Boolean? = null)
+
+    /** One bar of an answer's comparison block: [value] sets its length on the block's scale, [text] is printed beside it. */
+    data class Bar(val label: String, val value: Double, val text: String, val tone: TrackTone, val open: Open? = null)
+
+    /**
+     * Owner 2026-12-05: one short line plus visuals, never a paragraph of figures. [symbol] leads as a chip that opens the stock page;
+     * [barMax] fixes the bars' scale (Trust is out of 100); [outcomes] draw as a split bar; [note] is the longer wording behind the "i";
+     * [followUps] are questions offered as pills.
+     */
+    data class Answer(
+        val text: String, val rows: List<Row> = emptyList(), val basis: String? = null, val link: Link? = null,
+        val metrics: List<Metric> = emptyList(), val bars: List<Bar> = emptyList(), val barMax: Double? = null,
+        val outcomes: ScorecardCountsDto? = null, val note: String? = null, val followUps: List<String> = emptyList(), val symbol: String? = null
+    )
 
     /** A question and its answer; null while the data is read. */
     data class Exchange(val question: String, val answer: Answer?)
@@ -60,9 +86,10 @@ object TradingAsk {
 
     const val FALLBACK = "I can answer questions about your tips, sources, portfolio and the market."
     const val NO_ADVICE = "I don't give buy or sell advice or predictions."
-    private const val HELP = "I answer from Marksy's trading data: your open tips and the tips that came in today, the tips on a stock, your sources and their " +
-        "Trust scores, your practice portfolio and Upstox holdings, the market today, and Marksy's setups and strategies. $NO_ADVICE"
+    private const val HELP = "Tap a question, or name a stock, source or strategy. $NO_ADVICE"
+    const val HOLDINGS_PROMPT = "How are my Upstox holdings?"
     private const val MAX_ROWS = 5
+    private const val TRUST_MAX = 100.0
     // Same cap as Trading's lists.
     private const val MAX_PAGES = 20
     private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
@@ -135,7 +162,7 @@ object TradingAsk {
     suspend fun answer(question: String, data: Data, today: LocalDate = LocalDate.now(IST)): Answer {
         val r = route(question)
         val a = when (r.kind) {
-            Kind.HELP -> Answer(HELP)
+            Kind.HELP -> Answer(HELP, followUps = Prompts.filter { route(it).kind != Kind.HELP } + HOLDINGS_PROMPT)
             Kind.ADVICE -> Answer("$NO_ADVICE I can tell you what Marksy has measured: your open tips, Marksy's setups, a source's record or the tips on a stock.")
             Kind.UNKNOWN -> Answer(FALLBACK)
             Kind.SETUPS -> setups(data.repo)
@@ -159,8 +186,8 @@ object TradingAsk {
         if (setups.isEmpty()) return Answer("Marksy has no setups waiting to buy right now.", link = link)
         // With cards, the text is one line the cards can't give; names and levels are in the cards.
         val engine = repo.scorecards(ScorecardEntity.ENGINE, ScorecardQuery(entity = ScorecardEntity.ENGINE)).orNull()?.items?.let(::predictionEngineCard)
-        val text = "Marksy has ${count(setups.size, "setup")} waiting to buy" + (engine?.body?.trust?.trustScore?.let { ", with a Trust score of $it" } ?: "") + "."
-        return Answer(text, setups.take(MAX_ROWS).map(::setupRow), shown("From Marksy's setups in Trading", setups.size), link)
+        val trust = listOfNotNull(engine?.body?.trust?.trustScore?.let { Metric("Trust", "$it", trustTone(it)) })
+        return Answer("Marksy has ${count(setups.size, "setup")} waiting to buy.", setups.take(MAX_ROWS).map(::setupRow), shown("From Marksy's setups in Trading", setups.size), link, trust)
     }
 
     private suspend fun tipsToday(repo: MarketIntelligenceRepository, today: LocalDate): Answer {
@@ -180,14 +207,16 @@ object TradingAsk {
         val checking = tips.count(LedgerCalls::isPendingCheck)
         val active = tips.filter { LedgerCalls.isActive(it) && !TipTrack.waiting(it) }
         val returns = active.mapNotNull { it.latestProgress?.returnToDate }
-        val moves = if (returns.isEmpty()) "" else " (${returns.count { it > 0 }} up, ${returns.count { it < 0 }} down)"
-        val parts = listOfNotNull(
-            "${active.size} active$moves".takeIf { active.isNotEmpty() }, "$waiting waiting to buy".takeIf { waiting > 0 }, "$checking being checked".takeIf { checking > 0 }
+        val metrics = listOfNotNull(
+            Metric("Active", "${active.size}").takeIf { active.isNotEmpty() },
+            Metric("Waiting to buy", "$waiting", TrackTone.WARNING).takeIf { waiting > 0 },
+            Metric("Being checked", "$checking").takeIf { checking > 0 },
+            Metric("Up", "${returns.count { it > 0 }}", TrackTone.POSITIVE, up = true).takeIf { returns.isNotEmpty() },
+            Metric("Down", "${returns.count { it < 0 }}", TrackTone.NEGATIVE, up = false).takeIf { returns.isNotEmpty() }
         )
         // Home counts followed and Marksy's tips too, so this names whose it counts.
-        val text = "You have ${count(tips.size, "open tip")} of your own: ${parts.joinToString(", ")}."
         val basis = shown("Based on your tip record" + if (returns.isEmpty()) "" else " · up or down at the last daily close", tips.size)
-        return Answer(text, tips.take(MAX_ROWS).map(::tipRow), basis, link)
+        return Answer("You have ${count(tips.size, "open tip")} of your own.", tips.take(MAX_ROWS).map(::tipRow), basis, link, metrics)
     }
 
     private suspend fun bestSource(repo: MarketIntelligenceRepository): Answer {
@@ -200,24 +229,31 @@ object TradingAsk {
             "No source has enough completed tips for a Trust score yet" + (cards.firstOrNull()?.body?.trust?.minimumCompleted?.let { " (it takes $it)" } ?: "") + "."
         )
         val top = scored.first()
+        val bars = scored.take(MAX_ROWS).mapNotNull { c ->
+            c.body.trust.trustScore?.let { Bar(c.name, it.toDouble(), "$it", TipTrack.band(it.toDouble()), Open.Source(ScorecardSource.of(c))) }
+        }
         return Answer(
-            "${top.name} has the highest Trust score, ${top.body.trust.trustScore}.", scored.take(MAX_ROWS).map(::sourceRow), "Lifetime records from the tip ledger",
-            Link("Open ${top.name}", Open.Source(ScorecardSource.of(top)))
+            "${top.name} has the highest Trust score.", basis = "Lifetime records from the tip ledger", link = Link("Open ${top.name}", Open.Source(ScorecardSource.of(top))),
+            bars = bars, barMax = TRUST_MAX
         )
     }
 
     private suspend fun market(repo: MarketIntelligenceRepository): Answer {
         val s = repo.overview().let { st -> st.orNull() ?: return missing(st, "Marksy's market summary") }
         if (s.indexes.isEmpty() && s.topGainers.isEmpty() && s.topLosers.isEmpty()) return Answer("Marksy's market summary has no figures right now.")
-        val text = listOfNotNull(
-            s.indexes.take(3).joinToString("; ") { "${it.name} ${MarksyFormat.number(it.value)}, ${MarksyFormat.percent(it.changePct)}" }.takeIf { it.isNotEmpty() },
-            s.sectorLeaders.take(2).joinToString(", ") { "${it.sector} ${MarksyFormat.percent(it.averageChangePct)}" }.takeIf { it.isNotEmpty() }?.let { "Leading: $it" },
-            s.sectorLaggards.take(2).joinToString(", ") { "${it.sector} ${MarksyFormat.percent(it.averageChangePct)}" }.takeIf { it.isNotEmpty() }?.let { "Lagging: $it" }
-        ).joinToString(". ").ifEmpty { "Today's biggest movers" } + "."
-        val rows = (s.topGainers.take(3) + s.topLosers.take(3)).map { m ->
-            Row(m.symbol, m.name, listOfNotNull(MarksyFormat.percent(m.changePercent), m.price?.let(MarksyFormat::rupees)).joinToString(" · "), Open.Stock(m.symbol))
+        val lead = s.indexes.firstOrNull()
+        val text = when {
+            lead == null -> "Today's biggest movers."
+            tone(lead.changePct) == TrackTone.NEUTRAL -> "${lead.name} is unchanged."
+            else -> "${lead.name} is ${if (lead.changePct > 0) "up" else "down"} ${MarksyFormat.percent(abs(lead.changePct), signed = false)}."
         }
-        return Answer(text, rows, "Marksy's market summary · as of ${asOf(s.asOf)}", Link("Open Market", Open.Market))
+        val indexes = s.indexes.take(3).map { Metric("${it.name} ${MarksyFormat.number(it.value)}", MarksyFormat.percent(it.changePct), tone(it.changePct), up(it.changePct)) }
+        val sectors = (s.sectorLeaders.take(2) + s.sectorLaggards.take(2)).map { Bar(it.sector, it.averageChangePct, MarksyFormat.percent(it.averageChangePct), tone(it.averageChangePct)) }
+        val rows = (s.topGainers.take(3) + s.topLosers.take(3)).map { m ->
+            Row(m.symbol, open = Open.Stock(m.symbol), value = MarksyFormat.percent(m.changePercent), tone = tone(m.changePercent),
+                by = listOfNotNull(m.name.takeIf { it.isNotBlank() && it != m.symbol }, m.price?.let(MarksyFormat::rupees)).joinToString(" · "))
+        }
+        return Answer(text, rows, "Marksy's market summary · as of ${asOf(s.asOf)}", Link("Open Market", Open.Market), indexes, sectors)
     }
 
     private suspend fun practice(repo: MarketIntelligenceRepository): Answer {
@@ -225,15 +261,21 @@ object TradingAsk {
         val holdings = repo.practiceHoldings().orNull().orEmpty()
         val start = a.startingCash.toDouble()
         val total = a.totalValue.toDouble()
-        val change = if (start > 0) " (${MarksyFormat.percent((total - start) / start * 100)})" else ""
-        val worth = "Your practice portfolio is worth ${MarksyFormat.rupees(total)} against ${MarksyFormat.rupees(start)} at the start$change"
-        val text = if (holdings.isNotEmpty()) "$worth, with ${MarksyFormat.rupees(a.availableCash.toDouble())} cash free." else
-            "$worth: ${count(holdings.size, "holding")} worth ${MarksyFormat.rupees(a.holdingsValue.toDouble())} and ${MarksyFormat.rupees(a.availableCash.toDouble())} cash free. " +
-                "Realised ${MarksyFormat.signedRupees(a.realisedPnl.toDouble())}, unrealised ${MarksyFormat.signedRupees(a.unrealisedPnl.toDouble())}."
+        val change = if (start > 0) (total - start) / start * 100 else null
+        // Without holding rows, the realised and unrealised figures say where the change came from.
+        val metrics = listOfNotNull(
+            Metric("Started", MarksyFormat.rupees(start)),
+            change?.let { Metric("Change", MarksyFormat.percent(it), tone(it), up(it)) },
+            Metric("Cash free", MarksyFormat.rupees(a.availableCash.toDouble())),
+            a.realisedPnl.toDouble().takeIf { holdings.isEmpty() }?.let { Metric("Realised", MarksyFormat.signedRupees(it), tone(it), up(it)) },
+            a.unrealisedPnl.toDouble().takeIf { holdings.isEmpty() }?.let { Metric("Unrealised", MarksyFormat.signedRupees(it), tone(it), up(it)) }
+        )
         val rows = holdings.sortedByDescending { it.marketValue }.take(MAX_ROWS).map { h ->
-            Row(h.symbol, "${h.quantity} shares · average ${MarksyFormat.rupees(h.averageCost.toDouble())}", MarksyFormat.signedRupees(h.unrealisedPnl.toDouble()), Open.Stock(h.symbol))
+            val pnl = h.unrealisedPnl.toDouble()
+            Row(h.symbol, open = Open.Stock(h.symbol), value = MarksyFormat.signedRupees(pnl), tone = tone(pnl),
+                by = "${h.quantity} shares · average ${MarksyFormat.rupees(h.averageCost.toDouble())}")
         }
-        return Answer(text, rows, "Practice money, not real", Link("Open Practice", Open.Practice))
+        return Answer("Your practice portfolio is worth ${MarksyFormat.rupees(total)}.", rows, "Practice money, not real", Link("Open Practice", Open.Practice), metrics)
     }
 
     private fun holdings(snapshot: HoldingsSnapshot?): Answer {
@@ -242,16 +284,21 @@ object TradingAsk {
         if (snapshot == null || held.isEmpty()) return Answer("No Upstox holdings are in the app yet. Connect Upstox in Settings to see them here.", link = link)
         val value = held.sumOf { it.lastPrice * it.quantity }
         val invested = held.sumOf { it.averagePrice * it.quantity }
-        val pct = if (invested > 0) ", ${MarksyFormat.percent((value - invested) / invested * 100)}" else ""
+        val pct = if (invested > 0) " · ${MarksyFormat.percent((value - invested) / invested * 100)}" else ""
         val day = held.filter { it.previousClose != null }.takeIf { it.isNotEmpty() }?.sumOf { (it.lastPrice - it.previousClose!!) * it.quantity }
-        val text = "Your ${count(held.size, "holding")} ${if (held.size == 1) "is" else "are"} worth ${MarksyFormat.rupees(value)} against ${MarksyFormat.rupees(invested)} invested " +
-            "(${MarksyFormat.signedRupees(value - invested)}$pct)." + (day?.let { " Since the previous close: ${MarksyFormat.signedRupees(it)}." } ?: "")
+        val metrics = listOfNotNull(
+            Metric("Invested", MarksyFormat.rupees(invested)),
+            Metric("P&L", MarksyFormat.signedRupees(value - invested) + pct, tone(value - invested), up(value - invested)),
+            day?.let { Metric("Since the previous close", MarksyFormat.signedRupees(it), tone(it), up(it)) }
+        )
         val rows = held.sortedByDescending { it.lastPrice * it.quantity }.take(MAX_ROWS).map { h ->
-            Row(h.symbol, "${h.quantity} shares · average ${MarksyFormat.rupees(h.averagePrice)} · last ${MarksyFormat.rupees(h.lastPrice)}",
-                MarksyFormat.signedRupees((h.lastPrice - h.averagePrice) * h.quantity), Open.Stock(h.symbol))
+            val pnl = (h.lastPrice - h.averagePrice) * h.quantity
+            Row(h.symbol, "Average ${MarksyFormat.rupees(h.averagePrice)} · last ${MarksyFormat.rupees(h.lastPrice)}", open = Open.Stock(h.symbol),
+                value = MarksyFormat.signedRupees(pnl), tone = tone(pnl), by = "${h.quantity} shares")
         }
         val at = MarksyFormat.dayTime(Instant.ofEpochMilli(snapshot.fetchedAt).atZone(IST))
-        return Answer(text, rows, "Upstox holdings cached on this phone · $at", link)
+        val text = "Your ${count(held.size, "holding")} ${if (held.size == 1) "is" else "are"} worth ${MarksyFormat.rupees(value)}."
+        return Answer(text, rows, "Upstox holdings cached on this phone · $at", link, metrics)
     }
 
     private suspend fun strategies(repo: MarketIntelligenceRepository): Answer {
@@ -259,8 +306,18 @@ object TradingAsk {
             if (s == MarketDataState.Empty) return Answer("Marksy has no strategies listed yet.")
             s.orNull() ?: return missing(s, "Marksy's strategies")
         }
-        return Answer("Marksy has ${count(list.size, "strategy")} on paper.", list.take(MAX_ROWS).map { Row(it.label, results(it), it.statusText, Open.Strategy(it.versionId, it.label)) },
-            "Paper results after costs", Link("Open Strategies", Open.Strategies))
+        return Answer("Marksy has ${count(list.size, "strategy")} on paper.", list.take(MAX_ROWS).map(::strategyRow), "Paper results after costs", Link("Open Strategies", Open.Strategies))
+    }
+
+    private fun strategyRow(s: StrategyDto): Row {
+        val r = s.results
+        val net = r.netPct
+        return Row(
+            s.label,
+            if (net == null) "No paper days yet" else count(r.days, "paper day") + " after costs" + (r.indexPct?.let { " · Nifty ${MarksyFormat.percent(it)}" } ?: ""),
+            listOfNotNull(s.statusText, "too few days to judge (needs ${r.minDays})".takeIf { net != null && r.tooFewDays }).joinToString(" · "),
+            Open.Strategy(s.versionId, s.label), net?.let(MarksyFormat::percent), net?.let(::tone) ?: TrackTone.NEUTRAL
+        )
     }
 
     // A named strategy, then a source, then a stock: whichever Marksy actually has.
@@ -276,16 +333,35 @@ object TradingAsk {
         return stock(subject, repo)
     }
 
-    private fun strategy(s: StrategyDto) = Answer(
-        "${s.label} (${s.statusText}): ${results(s)}.", basis = "Paper results after costs", link = Link("Open ${s.label}", Open.Strategy(s.versionId, s.label))
-    )
+    private fun strategy(s: StrategyDto): Answer {
+        val r = s.results
+        val link = Link("Open ${s.label}", Open.Strategy(s.versionId, s.label))
+        val net = r.netPct ?: return Answer("${s.label} (${s.statusText}): no paper days yet.", basis = "Paper results after costs", link = link)
+        val bars = listOfNotNull(
+            Bar(s.label, net, MarksyFormat.percent(net), tone(net)),
+            r.indexPct?.let { Bar(AgainstIndexCopy.INDEX, it, MarksyFormat.percent(it), TrackTone.NEUTRAL) }
+        )
+        val metrics = listOfNotNull(Metric("Paper days", "${r.days}"), Metric("Too few days to judge", "needs ${r.minDays}", TrackTone.WARNING).takeIf { r.tooFewDays })
+        return Answer("${s.label} (${s.statusText}).", basis = "Paper results after costs", link = link, metrics = metrics, bars = bars)
+    }
 
     private suspend fun source(card: EntityScorecardDto, repo: MarketIntelligenceRepository): Answer {
         val b = card.body
-        val score = b.trust.trustScore?.let { "${card.name} has a Trust score of $it from ${facts(b)}." }
-            ?: "${card.name} has no Trust score yet: ${b.trust.completed} of ${b.trust.minimumCompleted} completed tips needed. So far ${facts(b)}."
-        val text = "$score ${b.counts.successful} succeeded, ${b.counts.failed} failed, ${b.counts.expired} expired, ${b.counts.open} open." + against(repo, card)
-        return Answer(text, basis = "Lifetime record from the tip ledger", link = Link("Open ${card.name}", Open.Source(ScorecardSource.of(card))))
+        val text = b.trust.trustScore?.let { "${card.name} has a Trust score of $it." }
+            ?: "${card.name} has no Trust score yet: ${b.trust.completed} of ${b.trust.minimumCompleted} completed tips needed."
+        val avg = b.performance.avgActualReturn
+        val facts = listOfNotNull(
+            b.trust.trustScore?.let { Metric("Trust", "$it", trustTone(it)) },
+            Metric("Completed", "${b.counts.completed}"),
+            b.performance.hitRatePct?.let { Metric("Hit rate", MarksyFormat.percent(it, 0, signed = false)) },
+            avg?.let { Metric("Average a tip", LedgerCalls.returnText(it).orEmpty(), tone(it * 100), up(it * 100)) },
+            Metric("Open", "${b.counts.open}")
+        )
+        val index = against(repo, card)
+        return Answer(
+            text, basis = "Lifetime record from the tip ledger", link = Link("Open ${card.name}", Open.Source(ScorecardSource.of(card))),
+            metrics = facts + index.metrics, bars = index.bars, outcomes = b.counts, note = index.note
+        )
     }
 
     private suspend fun stock(subject: String, repo: MarketIntelligenceRepository): Answer {
@@ -296,19 +372,24 @@ object TradingAsk {
         val setups = pages { c -> repo.activePredictions(c).map { it.items to it.nextCursor } }.orNull().orEmpty().filter { it.symbol.equals(symbol, ignoreCase = true) && LedgerCalls.isLive(it) }
         val instrument = repo.instrument(symbol).orNull()
         if (mine.isEmpty() && setups.isEmpty() && instrument == null) return notFound(subject)
-        val name = instrument?.companyName?.let { "$it ($symbol)" } ?: symbol
-        val price = instrument?.market?.lastClosePrice?.let { p ->
+        // The chip beside the answer shows the symbol, so the line names the company.
+        val name = instrument?.companyName?.takeIf { it.isNotBlank() } ?: symbol
+        val text = instrument?.market?.lastClosePrice?.let { p ->
             "$name last closed at ${MarksyFormat.rupees(p)}" + (instrument.market.asOfSessionDate?.let { d -> " on ${day(d)}" } ?: "") + "."
         } ?: "Marksy has no recent close for $name."
         val open = mine.count { LedgerCalls.isOpen(it.tip) }
-        val tips = if (mine.isEmpty()) "You have no tips on $symbol." else
-            "You have ${count(mine.size, "tip")} on $symbol: ${listOfNotNull("$open open".takeIf { open > 0 }, "${mine.size - open} closed".takeIf { mine.size > open }).joinToString(", ")}."
-        val record = mine.firstOrNull()?.let { m -> (m.channelHeadline ?: m.callerHeadline)?.let { h -> sourceName(m.tip)?.let { " $it's record: ${LedgerCalls.recordText(h)}." } } }.orEmpty()
-        val marksy = if (setups.isEmpty()) "" else " Marksy has ${count(setups.size, "open tip")} on $symbol."
+        val yours = if (mine.isEmpty()) "None" else listOfNotNull("$open open".takeIf { open > 0 }, "${mine.size - open} closed".takeIf { mine.size > open }).joinToString(" · ")
+        val record = mine.firstOrNull()?.let { m -> (m.channelHeadline ?: m.callerHeadline)?.let { h -> sourceName(m.tip)?.let { it to h } } }
+        val metrics = listOfNotNull(
+            Metric("Your tips", yours),
+            Metric("Marksy", "${setups.size} open").takeIf { setups.isNotEmpty() },
+            record?.let { (source, h) -> h.trustScore?.let { Metric(source, "Trust $it", trustTone(it)) } ?: Metric(source, "Not enough history", TrackTone.MUTED) }
+        )
         val rows = mine.take(MAX_ROWS).map { tipRow(it.tip) } + setups.take(MAX_ROWS).map(::setupRow)
-        // The tip cards say how many there are and how each stands.
-        val text = if (rows.isEmpty()) "$price $tips$record$marksy" else "$price$record"
-        return Answer(text, rows.take(MAX_ROWS), "From your tip record, Marksy's tips and Marksy's last close", Link("Open $symbol", Open.Stock(symbol)))
+        return Answer(
+            text, rows.take(MAX_ROWS), "From your tip record, Marksy's tips and Marksy's last close", metrics = metrics,
+            note = record?.let { (source, h) -> "$source's record: ${LedgerCalls.recordText(h)}." }, symbol = symbol
+        )
     }
 
     // ---------------------------------------------------------------- wording
@@ -323,47 +404,58 @@ object TradingAsk {
 
     private fun notFound(subject: String) = Answer("I couldn't find \"$subject\" in your tips, sources, strategies or Marksy's stock data. $FALLBACK")
 
-    private suspend fun against(repo: MarketIntelligenceRepository, card: EntityScorecardDto): String {
-        val a = repo.sourceAgainstIndex(ScorecardSource.of(card), ScorecardQuery()).orNull() ?: return ""
-        if (!a.enoughTips) return " Against the index: too few closed tips to judge (needs ${a.minimumTips})."
-        val after = a.avgReturnAfterCosts ?: return ""
-        val index = a.avgIndexReturn ?: return ""
-        return " After costs ${card.name} averaged ${AgainstIndexCopy.percent(after)} a tip against ${AgainstIndexCopy.percent(index)} for the ${AgainstIndexCopy.INDEX} " +
-            "over the same days, beating it in ${a.beatIndex} of ${a.measured}."
+    private class AgainstIndex(val metrics: List<Metric> = emptyList(), val bars: List<Bar> = emptyList(), val note: String? = null)
+
+    private suspend fun against(repo: MarketIntelligenceRepository, card: EntityScorecardDto): AgainstIndex {
+        val a = repo.sourceAgainstIndex(ScorecardSource.of(card), ScorecardQuery()).orNull() ?: return AgainstIndex()
+        if (!a.enoughTips) return AgainstIndex(listOf(Metric("Against the index", "too few closed tips (needs ${a.minimumTips})", TrackTone.WARNING)))
+        val after = a.avgReturnAfterCosts ?: return AgainstIndex()
+        val index = a.avgIndexReturn ?: return AgainstIndex()
+        return AgainstIndex(
+            listOf(Metric("Beat the index", "${a.beatIndex} of ${a.measured}")),
+            listOf(
+                Bar(card.name, pct(after), AgainstIndexCopy.percent(after), tone(pct(after))),
+                Bar(AgainstIndexCopy.INDEX, pct(index), AgainstIndexCopy.percent(index), TrackTone.NEUTRAL)
+            ),
+            "After costs ${card.name} averaged ${AgainstIndexCopy.percent(after)} a tip against ${AgainstIndexCopy.percent(index)} for the ${AgainstIndexCopy.INDEX} " +
+                "over the same days, beating it in ${a.beatIndex} of ${a.measured}."
+        )
     }
 
-    private fun facts(b: ScorecardBodyDto): String = count(b.counts.completed, "completed tip") +
-        (b.performance.hitRatePct?.let { " with a ${MarksyFormat.percent(it, 0, signed = false)} hit rate" } ?: "") +
-        (b.performance.avgActualReturn?.let { ", averaging ${LedgerCalls.returnText(it)} a tip" } ?: "")
-
-    private fun results(s: StrategyDto): String {
-        val r = s.results
-        val net = r.netPct ?: return "no paper days yet"
-        return "${MarksyFormat.percent(net)} over ${count(r.days, "paper day")} after costs" +
-            (r.indexPct?.let { ", Nifty ${MarksyFormat.percent(it)} over the same days" } ?: "") +
-            (if (r.tooFewDays) ", too few days to judge (needs ${r.minDays})" else "")
+    private fun tipRow(t: LedgerTipDto): Row {
+        val ret = if (LedgerCalls.isActive(t)) t.latestProgress?.returnToDate else t.actualReturn
+        val status = TipTrack.status(t)
+        val provisional = LedgerCalls.progressText(t)?.endsWith(" · provisional") == true
+        return Row(
+            t.symbol, LedgerCalls.levelsText(t),
+            listOfNotNull(status.takeIf { ret != null }, "provisional".takeIf { provisional }, "seen ${LedgerCalls.day(t.firstSeenAt)}").joinToString(" · "),
+            Open.Stock(t.symbol), ret?.let { LedgerCalls.returnText(it) } ?: status, ret?.let { tone(it * 100) } ?: TipTrack.statusTone(t), t.direction, sourceName(t)
+        )
     }
-
-    private fun tipRow(t: LedgerTipDto) = Row(
-        listOfNotNull(t.direction, t.symbol).joinToString(" ") + (sourceName(t)?.let { " · $it" } ?: ""),
-        LedgerCalls.levelsText(t),
-        listOfNotNull(TipTrack.status(t), LedgerCalls.progressText(t), "seen ${LedgerCalls.day(t.firstSeenAt)}").joinToString(" · "),
-        Open.Stock(t.symbol)
-    )
 
     private fun setupRow(p: ActivePredictionDto) = Row(
-        "${p.symbol} · Marksy",
+        p.symbol,
         p.ledger?.let(LedgerCalls::levelsText) ?: "Entry ${MarksyFormat.rupees(p.entryPrice)} · Target ${MarksyFormat.rupees(p.targetPrice)} · Stop ${MarksyFormat.rupees(p.stopLoss)}",
-        p.ledger?.let(TipTrack::status) ?: "Waiting to buy",
-        Open.Stock(p.symbol)
+        open = Open.Stock(p.symbol), value = p.ledger?.let(TipTrack::status) ?: "Waiting to buy", tone = p.ledger?.let(TipTrack::statusTone) ?: TrackTone.WARNING,
+        tag = p.ledger?.direction, by = "Marksy"
     )
 
-    private fun sourceRow(c: EntityScorecardDto) = Row(
-        c.name,
-        listOfNotNull("Trust ${c.body.trust.trustScore}", "${c.body.counts.completed} completed", c.body.performance.hitRatePct?.let { MarksyFormat.percent(it, 0, signed = false) + " hit" }).joinToString(" · "),
-        c.channelType?.let(LedgerCalls::channelType).orEmpty(),
-        Open.Source(ScorecardSource.of(c))
-    )
+    // Toned as printed (two decimals), so a figure that reads 0.00% is never green or red.
+    private fun tone(v: Double): TrackTone = when {
+        v >= 0.005 -> TrackTone.POSITIVE
+        v <= -0.005 -> TrackTone.NEGATIVE
+        else -> TrackTone.NEUTRAL
+    }
+
+    private fun up(v: Double): Boolean? = when (tone(v)) {
+        TrackTone.POSITIVE -> true
+        TrackTone.NEGATIVE -> false
+        else -> null
+    }
+
+    private fun pct(fraction: BigDecimal): Double = fraction.movePointRight(2).toDouble()
+
+    private fun trustTone(score: Int): TrackTone = TipTrack.band(score.toDouble())
 
     private fun sourceName(t: LedgerTipDto): String? = AgainstIndexCopy.sourceOf(t)?.name?.takeIf { it.isNotBlank() }
 

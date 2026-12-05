@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
@@ -45,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.marksy.os.MarksyFormat
 import com.marksy.os.ask.TradingAsk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -113,7 +118,7 @@ internal fun TradingAskScreen(
                     }
                 }
             } else {
-                items(conversation.size) { i -> AskAnswerView(conversation[i], onOpen) }
+                items(conversation.size) { i -> AskAnswerView(conversation[i], onOpen, ::ask) }
             }
         }
         if (conversation.isNotEmpty()) Row(
@@ -135,8 +140,10 @@ internal fun TradingAskScreen(
     }
 }
 
+// Owner 2026-12-05: one short line, then figures as pills, comparisons as bars and compact rows; longer words only behind the "i".
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AskAnswerView(exchange: TradingAsk.Exchange, onOpen: (TradingAsk.Open) -> Unit) {
+private fun AskAnswerView(exchange: TradingAsk.Exchange, onOpen: (TradingAsk.Open) -> Unit, onAsk: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
         Text(
             exchange.question, color = MarksyTheme.OnAccent, style = MarksyType.Body, fontWeight = FontWeight.Medium,
@@ -146,12 +153,26 @@ private fun AskAnswerView(exchange: TradingAsk.Exchange, onOpen: (TradingAsk.Ope
         Column(
             Modifier.fillMaxWidth().clip(MarksyShape.BubbleIn).background(MarksyTheme.Surface)
                 .border(MarksySpace.Border, MarksyTheme.BorderGlow, MarksyShape.BubbleIn).padding(MarksySpace.CardPadding),
-            verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)
+            verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
         ) {
             val answer = exchange.answer
             if (answer == null) MarksyInlineLoader("Checking Marksy's data…") else {
-                Text(answer.text, color = MarksyTheme.TextPrimary, style = MarksyType.Body)
-                answer.rows.forEach { row -> AnswerRow(row, onOpen) }
+                var noteOpen by remember(exchange) { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                    answer.symbol?.let { s -> SymbolChip(s) { onOpen(TradingAsk.Open.Stock(s)) } }
+                    Text(answer.text, color = MarksyTheme.TextPrimary, style = MarksyType.Body, modifier = Modifier.weight(1f))
+                    if (answer.note != null) MarksyInfoButton(noteOpen, { noteOpen = !noteOpen }, "this answer")
+                }
+                answer.note?.takeIf { noteOpen }?.let { MarksyInfoNote(listOf(null to it)) }
+                if (answer.metrics.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+                    answer.metrics.forEach { MetricPill(it) }
+                }
+                answer.outcomes?.takeIf { it.successful + it.failed + it.expired > 0 }?.let { SplitBar(SheetVisuals.outcomeSplit(it)) }
+                if (answer.bars.isNotEmpty()) AnswerBars(answer, onOpen)
+                if (answer.rows.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) { answer.rows.forEach { row -> AnswerRow(row, onOpen) } }
+                if (answer.followUps.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+                    answer.followUps.forEach { q -> Pill(q, compact = true) { onAsk(q) } }
+                }
                 answer.link?.let { link -> Pill(link.label) { onOpen(link.open) } }
                 answer.basis?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption) }
             }
@@ -159,20 +180,63 @@ private fun AskAnswerView(exchange: TradingAsk.Exchange, onOpen: (TradingAsk.Ope
     }
 }
 
+/** A stock symbol as a chip; the stock page opens on tap when [onClick] is set. */
+@Composable
+private fun SymbolChip(symbol: String, onClick: (() -> Unit)? = null) {
+    MarksyChip(MarksyTheme.BadgeTradingBg, onClick = onClick, onClickLabel = onClick?.let { "Open $symbol" }) {
+        Text(symbol, color = MarksyTheme.PrimaryEmerald, style = MarksyType.Meta, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun MetricPill(m: TradingAsk.Metric) {
+    val color = if (m.tone == TrackTone.NEUTRAL) MarksyTheme.TextPrimary else trackColor(m.tone)
+    MarksyChip(MarksyTheme.SurfaceHigh) {
+        Text(m.label, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(MarksySpace.Tight))
+        m.up?.let { up ->
+            Icon(if (up) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown, contentDescription = null, tint = color, modifier = Modifier.size(MarksySize.IconSmall))
+            Spacer(Modifier.width(MarksySpace.Hair))
+        }
+        Text(m.value, color = color, style = MarksyType.Meta, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AnswerBars(answer: TradingAsk.Answer, onOpen: (TradingAsk.Open) -> Unit) {
+    val scale = remember(answer.bars, answer.barMax) { SheetVisuals.bars(answer.bars.map { it.value }, answer.barMax) }
+    Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+        answer.bars.forEachIndexed { i, b ->
+            val open = b.open
+            ComparisonBar(
+                b.label, b.text, scale.shares[i], trackColor(b.tone), scale.diverging,
+                if (open != null) Modifier.clickable(onClickLabel = "Open ${b.label}") { onOpen(open) } else Modifier
+            )
+        }
+    }
+}
+
 @Composable
 private fun AnswerRow(row: TradingAsk.Row, onOpen: (TradingAsk.Open) -> Unit) {
     val open = row.open
-    Row(
+    Column(
         Modifier.fillMaxWidth().clip(MarksyShape.Chip).background(MarksyTheme.SurfaceRaised)
             .let { m -> if (open != null) m.clickable { onOpen(open) } else m }
             .padding(horizontal = MarksySpace.ListGap, vertical = MarksySpace.Inner),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(row.title, color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(row.body, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (row.meta.isNotEmpty()) Text(row.meta, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+            row.tag?.let { MarksyBadge(it, MarksyTheme.TextSecondary, MarksyTheme.SurfaceHigh) }
+            if (open is TradingAsk.Open.Stock) SymbolChip(row.title)
+            else Text(row.title, color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(row.by.orEmpty(), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            row.value?.let { v ->
+                val signed = v.startsWith("+") || v.startsWith("-") || v.startsWith(MarksyFormat.MINUS)
+                VerdictPill(v, row.tone, up = if (!signed) null else when (row.tone) { TrackTone.POSITIVE -> true; TrackTone.NEGATIVE -> false; else -> null }, small = true)
+            }
+            if (open != null && open !is TradingAsk.Open.Stock) Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MarksyTheme.TextMuted, modifier = Modifier.size(MarksySize.Icon))
         }
-        if (open != null) Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MarksyTheme.TextMuted, modifier = Modifier.size(MarksySize.Icon))
+        if (row.body.isNotEmpty()) Text(row.body, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (row.meta.isNotEmpty()) Text(row.meta, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
