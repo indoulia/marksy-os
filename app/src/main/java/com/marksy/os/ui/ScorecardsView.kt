@@ -79,13 +79,16 @@ internal fun ScorecardsView(
     val toggleFollow = rememberFollowToggle(repository)
     val notice = rememberNotice()
 
+    val pickPeriod: (ScorecardPeriod) -> Unit = { p ->
+        if (p == ScorecardPeriod.CUSTOM) onEditFilter(query.copy(period = p)) else onQueryChange(query.copy(period = p, startDate = null, endDate = null))
+    }
     val source = trail.lastOrNull()
     if (source != null) {
         val back = { onTrailChange(ScorecardNav.back(trail)) }
         BackHandler(onBack = back)
         ScorecardDetailScreen(
             repository, source, query, bottomPadding, followed, toggleFollow, onBack = back,
-            onOpenSource = { onTrailChange(ScorecardNav.open(trail, it)) }, onOpenStock = onOpenStock, filter = detailFilter
+            onOpenSource = { onTrailChange(ScorecardNav.open(trail, it)) }, onOpenStock = onOpenStock, filter = detailFilter, onPeriod = pickPeriod
         )
         return
     }
@@ -106,9 +109,7 @@ internal fun ScorecardsView(
             val chips = TrustModel.periodPills(query)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
                 chips.forEach { (p, label) ->
-                    Pill(label, selected = query.period == p) {
-                        if (p == ScorecardPeriod.CUSTOM) onEditFilter(query.copy(period = p)) else onQueryChange(query.copy(period = p, startDate = null, endDate = null))
-                    }
+                    Pill(label, selected = query.period == p) { pickPeriod(p) }
                 }
             }
         }

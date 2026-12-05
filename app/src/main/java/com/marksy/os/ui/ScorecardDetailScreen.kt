@@ -15,7 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -42,6 +44,7 @@ import com.marksy.os.market.MarketDataState
 import com.marksy.os.market.MarketIntelligenceRepository
 import com.marksy.os.market.ScorecardBodyDto
 import com.marksy.os.market.ScorecardDetailDto
+import com.marksy.os.market.ScorecardPeriod
 import com.marksy.os.market.ScorecardQuery
 import com.marksy.os.market.ScorecardSource
 import com.marksy.os.market.ScorecardSources
@@ -51,6 +54,9 @@ import com.marksy.os.market.SourceAgainstIndexDto
 import com.marksy.os.market.TopSymbolDto
 
 private const val RECENT_PREVIEW = 5
+private const val NOW_ALPHA = .45f
+// Narrower than this the "not scored yet" label would wrap to a column of letters.
+private const val UNSCORED_LABEL_SHARE = .2f
 
 private val HorizonShort = mapOf("INTRADAY" to "Intraday", "UP_TO_1_WEEK" to "≤ 1 week", "UP_TO_1_MONTH" to "≤ 1 month", "LONGER_THAN_1_MONTH" to "> 1 month")
 
@@ -59,13 +65,16 @@ private val HorizonShort = mapOf("INTRADAY" to "Intraday", "UP_TO_1_WEEK" to "�
 internal fun ScorecardDetailScreen(
     repository: MarketIntelligenceRepository, source: ScorecardSource, query: ScorecardQuery, bottomPadding: Dp,
     followed: Set<FollowKey>?, onToggleFollow: (FollowKey, String, Boolean) -> Unit, onBack: () -> Unit,
-    onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit, filter: FloatingAction? = null
+    onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit, filter: FloatingAction? = null,
+    onPeriod: ((ScorecardPeriod) -> Unit)? = null
 ) {
     val state by produceState<MarketDataState<ScorecardDetailDto>>(MarketDataState.Loading, source, query) { value = repository.scorecardDetail(source, query) }
     val againstIndex = rememberSourceAgainstIndex(repository, source, query)
     var ticket by remember { mutableStateOf<TradeIntent?>(null) }
     ticket?.let { TradeTicketSheet(it) { ticket = null } }
-    ScorecardDetailContent(state, source, bottomPadding, followed, onToggleFollow, onBack, onOpenSource, onOpenStock, againstIndex, filter) { tipId, dismiss ->
+    ScorecardDetailContent(
+        state, source, bottomPadding, followed, onToggleFollow, onBack, onOpenSource, onOpenStock, againstIndex, filter, query = query, onPeriod = onPeriod
+    ) { tipId, dismiss ->
         TipSheetFor(
             repository, tipId, onDismiss = dismiss, onTrade = { dismiss(); ticket = it },
             onOpenStock = { dismiss(); onOpenStock(it) }, onScore = { dismiss(); onOpenSource(it) }
@@ -81,6 +90,8 @@ internal fun ScorecardDetailContent(
     onOpenSource: (ScorecardSource) -> Unit, onOpenStock: (String) -> Unit,
     againstIndex: MarketDataState<SourceAgainstIndexDto>? = null,
     filter: FloatingAction? = null,
+    query: ScorecardQuery? = null,
+    onPeriod: ((ScorecardPeriod) -> Unit)? = null,
     tipSheet: @Composable (String, () -> Unit) -> Unit = { _, _ -> }
 ) {
     var openTip by remember(source) { mutableStateOf<String?>(null) }
@@ -100,6 +111,9 @@ internal fun ScorecardDetailContent(
             when {
                 d != null -> {
                     item(key = "score") { ScoreCard(d, againstIndex) }
+                    ScorecardGraphics.trustLine(d.series)?.let { line ->
+                        item(key = "trust-over-time") { TrustOverTimeCard(line, d.series, d.card.body.trust.minimumCompleted, query, onPeriod) }
+                    }
                     item(key = "tiles") { Tiles(d) }
                     if (againstIndex.shown()) item(key = "against-index") { AgainstIndexCard(againstIndex) }
                     item(key = "outcomes") { Outcomes(d) }
@@ -370,6 +384,71 @@ private fun Outcomes(d: ScorecardDetailDto) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("Target" to c.successful, "Stop" to c.failed, "Expired" to c.expired, "Open" to c.open).forEach { (label, n) ->
                 Text("$label $n", color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Trust re-scored at each close in the period: grey until it can be scored, a faint line at the score now; the pills set the period. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrustOverTimeCard(
+    line: ScorecardGraphics.TrustLine, series: List<SeriesPointDto>, need: Int, query: ScorecardQuery?, onPeriod: ((ScorecardPeriod) -> Unit)?
+) {
+    var how by remember { mutableStateOf(false) }
+    val tint = ScorecardGraphics.tone(line.now?.toDouble())
+    MarksyCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+            Caption("TRUST OVER TIME", Modifier.weight(1f))
+            line.now?.let { LegendLine(tint.copy(alpha = NOW_ALPHA), dashed = true, "now $it") }
+            MarksyInfoButton(how, { how = !how }, "trust over time")
+        }
+        if (how) MarksyInfoNote(listOf(null to "Trust is re-scored each time a tip closes, from this period's closed tips so far. Grey until $need have closed; the faint line is the score now."))
+        TrustChart(line, tint, series)
+        if (query != null && onPeriod != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+            TrustModel.periodPills(query).forEach { (p, label) -> Pill(label, selected = query.period == p, compact = true) { onPeriod(p) } }
+        }
+    }
+}
+
+/** A fixed 0–100 scale: the unscored start greyed, the score-now line dashed and faint, the trust line in [tint]. */
+@Composable
+private fun TrustChart(line: ScorecardGraphics.TrustLine, tint: Color, series: List<SeriesPointDto>) {
+    val first = series.firstNotNullOfOrNull { it.trustScore }
+    val description = if (line.now == null) "Trust over time: not scored yet" else
+        "Trust over time: " + (if (line.unscored > 0f) "not scored at first, then " else "") + "$first, now ${line.now} of 100"
+    Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
+        Column(Modifier.height(MarksySize.ChartMini), verticalArrangement = Arrangement.SpaceBetween, horizontalAlignment = Alignment.End) {
+            listOf("100", "50", "0").forEach { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
+            Box(Modifier.fillMaxWidth().height(MarksySize.ChartMini).clearAndSetSemantics { contentDescription = description }) {
+                Canvas(Modifier.matchParentSize()) {
+                    val pad = MarksyDraw.Inset.toPx()
+                    fun y(f: Float) = pad + f * (size.height - 2 * pad)
+                    val greyEnd = size.width * line.unscored
+                    if (greyEnd > 0f) drawRoundRect(MarksyTheme.SurfaceRaised, Offset.Zero, Size(greyEnd, size.height), CornerRadius(MarksyDraw.Corner.toPx()))
+                    listOf(0f, .5f, 1f).forEach { g -> drawLine(MarksyTheme.Divider, Offset(0f, y(g)), Offset(size.width, y(g)), MarksyDraw.Hairline.toPx()) }
+                    line.now?.let { now ->
+                        val ny = y(1 - now.coerceIn(0, 100) / 100f)
+                        drawLine(
+                            tint.copy(alpha = NOW_ALPHA), Offset(greyEnd, ny), Offset(size.width, ny), MarksyDraw.Hairline.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(MarksyDraw.Dash.toPx(), MarksyDraw.DashGap.toPx()))
+                        )
+                    }
+                    val pts = line.points.map { (x, f) -> Offset(x * size.width, y(f)) }
+                    if (pts.size > 1) drawPath(
+                        Path().apply { pts.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } },
+                        tint, style = Stroke(MarksyDraw.Line.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                    pts.lastOrNull()?.let { drawCircle(tint, MarksyDraw.Tick.toPx(), it) }
+                }
+                if (line.unscored >= UNSCORED_LABEL_SHARE) Box(Modifier.fillMaxWidth(line.unscored).fillMaxHeight(.5f), contentAlignment = Alignment.Center) {
+                    Text("not scored yet", color = MarksyTheme.TextMuted, style = MarksyType.Caption, textAlign = TextAlign.Center, maxLines = 2)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf(series.first().at, series.last().at).forEach { Text(LedgerCalls.day(it), color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1) }
             }
         }
     }

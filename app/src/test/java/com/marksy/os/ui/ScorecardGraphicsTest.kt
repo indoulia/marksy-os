@@ -113,6 +113,29 @@ class ScorecardGraphicsTest {
     }
 
     @Test
+    fun theTrustLineGreysTheUnscoredStartOnAFixedZeroToHundredScale() {
+        fun p(trust: Int?, completed: Int?) = SeriesPointDto("2026-09-01T10:00:00Z", 0.0, 0.0, 1, trustScore = trust, completed = completed)
+        fun assertXY(expected: List<Pair<Float, Float>>, actual: List<Pair<Float, Float>>) {
+            assertEquals(expected.size, actual.size)
+            expected.zip(actual).forEach { (e, a) -> assertEquals(e.first, a.first, 1e-6f); assertEquals(e.second, a.second, 1e-6f) }
+        }
+
+        val line = ScorecardGraphics.trustLine(listOf(p(null, 4), p(null, 9), p(0, 10), p(20, 14), p(50, 20)))!!
+        assertEquals(.5f, line.unscored, 1e-6f)
+        assertXY(listOf(.5f to 1f, .75f to .8f, 1f to .5f), line.points)
+        assertEquals(50, line.now)
+        // Nothing scored yet: all grey and no line.
+        val waiting = ScorecardGraphics.trustLine(listOf(p(null, 3), p(null, 6)))!!
+        assertEquals(1f, waiting.unscored, 1e-6f)
+        assertTrue(waiting.points.isEmpty())
+        assertNull(waiting.now)
+        // One scored point spans the chart; an older server sends no trust at all.
+        assertXY(listOf(0f to .3f, 1f to .3f), ScorecardGraphics.trustLine(listOf(p(70, 10)))!!.points)
+        assertNull(ScorecardGraphics.trustLine(listOf(p(null, null))))
+        assertNull(ScorecardGraphics.trustLine(emptyList()))
+    }
+
+    @Test
     fun theGaugeDrawsAShortfallBelowZeroRedBySizeAndKeepsBandsAboveIt() {
         assertEquals(.43f to MarksyTheme.RedUrgent, ScorecardGraphics.gauge(-43.0))
         assertEquals(1f to MarksyTheme.RedUrgent, ScorecardGraphics.gauge(-150.0))

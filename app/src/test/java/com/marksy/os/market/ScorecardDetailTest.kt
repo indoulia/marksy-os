@@ -55,6 +55,21 @@ class ScorecardDetailTest {
     }
 
     @Test
+    fun seriesPointsCarryTrustOverTimeAndAnOlderServerSendsNone() {
+        val json = detail("caller", "null")
+        json.getJSONArray("series").getJSONObject(0).put("trustScore", JSONObject.NULL).put("completed", 9)
+        json.getJSONArray("series").getJSONObject(1).put("trustScore", 4).put("completed", 12)
+
+        val d = ScorecardDetailDto.parse(json)
+        val old = ScorecardDetailDto.parse(detail("caller", "null"))
+
+        assertEquals(listOf(null, 4), d.series.map { it.trustScore })
+        assertEquals(listOf(9, 12), d.series.map { it.completed })
+        assertEquals(listOf(null, null), old.series.map { it.trustScore })
+        assertEquals(listOf(null, null), old.series.map { it.completed })
+    }
+
+    @Test
     fun aCallerHasNoCallersListAndABandBelowTheMinimumIsNull() {
         val json = detail("caller", "null").put("trustBand", JSONObject.NULL)
         val d = ScorecardDetailDto.parse(json)
