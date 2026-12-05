@@ -294,7 +294,7 @@ private fun SheetPrices(m: TipCardModel, progress: List<ProgressPointDto>) {
         best?.let { (v, d) -> SheetCell("BEST", TipTrack.percent(v).orEmpty(), trackColor(TipTrack.returnTone(v)), d) },
         worst?.let { (v, d) -> SheetCell("WORST", TipTrack.percent(v).orEmpty(), trackColor(TipTrack.returnTone(v)), d) }
     )
-    CellGrid(cells.map { c -> { CellBox(c.caption, c.value, c.color, c.note) } })
+    CellGrid(cells.map { c -> { MarksyValueTile(c.caption, c.value, Modifier.fillMaxWidth(), c.color, c.note) } })
 }
 
 @Composable
@@ -306,22 +306,6 @@ private fun CellGrid(cells: List<@Composable () -> Unit>) {
                 repeat(3 - row.size) { Box(Modifier.weight(1f)) {} }
             }
         }
-    }
-}
-
-@Composable
-private fun CellBox(caption: String, value: String, color: Color, note: String?, onClick: (() -> Unit)? = null, suffix: String? = null) {
-    Column(
-        Modifier.fillMaxWidth().clip(MarksyShape.Chip).background(MarksyTheme.SurfaceHigh)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = MarksySpace.ListGap, vertical = MarksySpace.Gap),
-        verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
-    ) {
-        Text(caption, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = color, style = MarksyType.Subhead, maxLines = 1)
-            suffix?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1) }
-        }
-        note?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
 

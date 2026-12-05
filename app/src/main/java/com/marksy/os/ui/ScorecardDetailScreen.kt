@@ -302,22 +302,11 @@ private fun ScoreSum(t: ScorecardTrustDto) {
         return
     }
     Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
-        SumTile("HIT RATE, LOW END", MarksyFormat.percent(low * 100, 0, signed = false), MarksyTheme.TextPrimary, Modifier.weight(1f))
+        MarksyValueTile("HIT RATE, LOW END", MarksyFormat.percent(low * 100, 0, signed = false), Modifier.weight(1f))
         Text("×", color = MarksyTheme.TextMuted, style = MarksyType.Body)
-        SumTile("GAIN VS LOSS", MarksyFormat.number(TrustModel.returnFactor(quality), 2), MarksyTheme.TextPrimary, Modifier.weight(1f))
+        MarksyValueTile("GAIN VS LOSS", MarksyFormat.number(TrustModel.returnFactor(quality), 2), Modifier.weight(1f))
         Text("=", color = MarksyTheme.TextMuted, style = MarksyType.Body)
-        SumTile("TRUST", "$score", trackColor(TipTrack.band(score)), Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun SumTile(caption: String, value: String, color: Color, modifier: Modifier) {
-    Column(
-        modifier.clip(MarksyShape.Chip).background(MarksyTheme.SurfaceHigh).padding(vertical = MarksySpace.Gap, horizontal = MarksySpace.Tight),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
-    ) {
-        Text(caption, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 2, textAlign = TextAlign.Center)
-        Text(value, color = color, style = MarksyType.Lead, fontWeight = FontWeight.Bold, maxLines = 1)
+        MarksyValueTile("TRUST", "$score", Modifier.weight(1f), valueColor = trackColor(TipTrack.band(score)))
     }
 }
 

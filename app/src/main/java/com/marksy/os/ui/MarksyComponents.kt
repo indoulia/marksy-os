@@ -158,6 +158,19 @@ fun MarksyStat(label: String, value: String, modifier: Modifier = Modifier, valu
     }
 }
 
+/** A figure inside a card or sheet (bought at, hit rate, entry): caption over value, one look and padding everywhere. */
+@Composable
+fun MarksyValueTile(caption: String, value: String, modifier: Modifier = Modifier, valueColor: Color = MarksyTheme.TextPrimary, note: String? = null) {
+    Column(
+        modifier.clip(MarksyShape.Chip).background(MarksyTheme.SurfaceHigh).padding(MarksySpace.Gap),
+        verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)
+    ) {
+        Text(caption, color = MarksyTheme.TextMuted, style = MarksyType.PriceLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(value, color = valueColor, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        note?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
 /** Equal-width stats side by side. */
 @Composable
 fun MarksyStatRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
