@@ -111,7 +111,7 @@ private fun WhatsAppSettingsScreen(
                 color = MarksyTheme.TextSecondary,
                 style = MarksyType.Body
             )
-            MarksyButton(if (isEnabled) "Manage Accessibility Access" else "Enable Accessibility Access", onClick = onOpenAccessibility)
+            MarksyButton(if (isEnabled) "Manage accessibility access" else "Enable accessibility access", onClick = onOpenAccessibility)
         }
         }
 

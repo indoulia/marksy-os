@@ -1187,7 +1187,7 @@ class MainActivity : ComponentActivity() {
                 )
             })
         }
-        if (inbox) item { SettingsCard("Daily briefing", "LOCAL", "Morning, evening and overnight briefings built only from your notifications.") { MarksyButton("Open Briefing", onClick = openBriefing) } }
+        if (inbox) item { SettingsCard("Daily briefing", "LOCAL", "Morning, evening and overnight briefings built only from your notifications.") { MarksyButton("Open briefing", onClick = openBriefing) } }
         item {
             SettingsCard(
                 "Upstox market data",
@@ -1197,18 +1197,18 @@ class MainActivity : ComponentActivity() {
                 MarksyButton(if (upstoxConfigured) "Manage Upstox" else "Connect Upstox", onClick = openUpstox)
             }
         }
-        if (inbox) item { SettingsCard("Marksy health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open Health", onClick = openHealth) } }
-        if (inbox) item { SettingsCard("30-day validation", "LOCAL", "Automatically collected accuracy, reliability and resource metrics.") { MarksyButton("Open Validation", onClick = openValidation) } }
-        if (inbox) item { SettingsCard("Rules & automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open Rules", onClick = openRules) } }
-        item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (!inbox) "Marksy reads tip messages only. Anything that is not a tip is ignored and not stored." else if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage Access" else "Open Access", onClick = { if (access) openAccess() else disclosing = true }) } }
-        if (inbox) item { SettingsCard("WhatsApp connector", if (whatsappAccess) "ON" else "OPTIONAL", "Reads visible WhatsApp accessibility text for watchlist contacts.") { MarksyButton(if (whatsappAccess) "Manage Connector" else "Set Up Connector", onClick = openWhatsAppAccess) } }
+        if (inbox) item { SettingsCard("Marksy health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open health", onClick = openHealth) } }
+        if (inbox) item { SettingsCard("30-day validation", "LOCAL", "Automatically collected accuracy, reliability and resource metrics.") { MarksyButton("Open validation", onClick = openValidation) } }
+        if (inbox) item { SettingsCard("Rules & automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open rules", onClick = openRules) } }
+        item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (!inbox) "Marksy reads tip messages only. Anything that is not a tip is ignored and not stored." else if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage access" else "Open access", onClick = { if (access) openAccess() else disclosing = true }) } }
+        if (inbox) item { SettingsCard("WhatsApp connector", if (whatsappAccess) "ON" else "OPTIONAL", "Reads visible WhatsApp accessibility text for watchlist contacts.") { MarksyButton(if (whatsappAccess) "Manage connector" else "Set up connector", onClick = openWhatsAppAccess) } }
         item {
             SettingsCard(
-                "Marksy Account",
+                "Marksy account",
                 if (signedInUserId != null) "SIGNED IN" else "NOT SIGNED IN",
                 if (signedInUserId != null) "Signed in as $signedInUserId." else "Sign in to enable Trading delivery and Market Intelligence."
             ) {
-                MarksyButton(if (signedInUserId != null) "Manage Account" else "Sign In", onClick = openGatewaySettings)
+                MarksyButton(if (signedInUserId != null) "Manage account" else "Sign in", onClick = openGatewaySettings)
             }
         }
         if (inbox) item {
@@ -1218,11 +1218,11 @@ class MainActivity : ComponentActivity() {
                 MarksyButton("Open world clock", onClick = { showZonePicker = true })
             }
         }
-        if (inbox) item { SettingsCard("Insights", "LOCAL", "Review notification patterns and attention levels.") { MarksyButton("Open Insights", onClick = openInsights) } }
-        if (inbox) item { SettingsCard("Timeline", "LOCAL", "Review meaningful events chronologically.") { MarksyButton("Open Timeline", onClick = openTimeline) } }
-        if (inbox) item { SettingsCard("Calendar", "LOCAL", "Browse retained notification history by day.") { MarksyButton("Open Calendar", onClick = openCalendar) } }
+        if (inbox) item { SettingsCard("Insights", "LOCAL", "Review notification patterns and attention levels.") { MarksyButton("Open insights", onClick = openInsights) } }
+        if (inbox) item { SettingsCard("Timeline", "LOCAL", "Review meaningful events chronologically.") { MarksyButton("Open timeline", onClick = openTimeline) } }
+        if (inbox) item { SettingsCard("Calendar", "LOCAL", "Browse retained notification history by day.") { MarksyButton("Open calendar", onClick = openCalendar) } }
         item { SettingsCard("Watchlists", "${watchlists.size} LISTS", "Delete a watchlist and the stocks in it.") { MarksyButton("Manage watchlists", onClick = { managingWatchlists = true }) } }
-        item { SettingsCard("Local data", "7d / 30d", if (inbox) "Notifications expire after 7 days; trading events retained 30 days." else "Captured tips are kept for 30 days.") { MarksyButton(if (clearing) "Clearing…" else "Clear All Data", onClick = { showClear = true }, enabled = !clearing, color = MarksyTheme.Negative) } }
+        item { SettingsCard("Local data", "7d / 30d", if (inbox) "Notifications expire after 7 days; trading events retained 30 days." else "Captured tips are kept for 30 days.") { MarksyButton(if (clearing) "Clearing…" else "Clear all data", onClick = { showClear = true }, enabled = !clearing, color = MarksyTheme.Negative) } }
         item { com.marksy.os.ui.PrivacyRow() }
         item { com.marksy.os.ui.DeleteAccountRow(signedIn = signedInUserId != null, deleteAccount = deleteAccount) }
         item { com.marksy.os.ui.AboutRow() }

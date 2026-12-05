@@ -334,8 +334,10 @@ private fun ScoreValue(s: SheetScore, onClick: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         s.name?.let { Text("$it ", color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
-        Text(s.score?.toString() ?: "—", color = s.score?.let { trackColor(TipTrack.band(it)) } ?: MarksyTheme.TextMuted, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 1)
-        s.note?.let { Text((if (s.name != null) " · " else " ") + it, color = MarksyTheme.TextMuted, style = MarksyType.Small, maxLines = 1) }
+        // No score with a reason reads "ICICI Direct · 4 closed, too few", not "ICICI Direct — · …" (phone 2026-12-05).
+        val scored = s.score != null || s.note == null
+        if (scored) Text(s.score?.toString() ?: "—", color = s.score?.let { trackColor(TipTrack.band(it)) } ?: MarksyTheme.TextMuted, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 1)
+        s.note?.let { Text((if (s.name == null) " " else if (scored) " · " else "· ") + it, color = MarksyTheme.TextMuted, style = MarksyType.Small, maxLines = 1) }
         if (onClick != null) Text(" ›", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
     }
 }
