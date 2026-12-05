@@ -248,7 +248,7 @@ internal fun Sparkline(values: List<Double>, color: Color, modifier: Modifier = 
 @Composable
 internal fun ReturnBadge(fraction: Double?, style: TextStyle = MarksyType.Body, waiting: Boolean = false) {
     val (fg, bg) = when {
-        fraction == null && waiting -> MarksyTheme.SecondaryCyan to MarksyTheme.SecondaryCyan.copy(alpha = .12f)
+        fraction == null && waiting -> MarksyTheme.SecondaryCyan to MarksyTheme.SecondaryCyan.copy(alpha = MarksyAlpha.Wash)
         fraction == null -> MarksyTheme.TextMuted to MarksyTheme.SurfaceRaised
         else -> when (TipTrack.returnTone(fraction)) {
             TrackTone.POSITIVE -> MarksyTheme.PrimaryEmerald to MarksyTheme.BadgeTradingBg

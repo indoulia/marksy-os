@@ -140,7 +140,7 @@ class UpstoxSignInActivity : ComponentActivity() {
                         setResult(RESULT_OK)
                         finish()
                     } catch (e: IOException) {
-                        problem = e.message ?: "Couldn't finish the Upstox sign-in"
+                        problem = "Couldn't finish the Upstox sign-in"
                     } finally {
                         busy = false
                     }

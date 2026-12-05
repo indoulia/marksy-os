@@ -383,7 +383,7 @@ private fun GmpBlock(ipo: IpoListItemDto, now: ZonedDateTime) {
     Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
         readings.sortedByDescending { it.premium }.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.source, color = MarksyTheme.TextSecondary, style = MarksyType.Small, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(r.source, color = MarksyTheme.TextSecondary, style = MarksyType.Small, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     listOfNotNull(IpoLifecycle.rupees(r.premium), IpoLifecycle.gmpPercent(r, upper)?.let { IpoLifecycle.pct(it) }, IpoLifecycle.asOfLabel(r.observedAt, now) ?: "time not stated").joinToString(" · "),
                     color = if (r.premium >= 0) MarksyTheme.TextPrimary else MarksyTheme.Negative, style = MarksyType.Small, fontWeight = FontWeight.SemiBold

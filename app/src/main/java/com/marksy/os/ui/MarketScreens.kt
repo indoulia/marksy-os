@@ -90,7 +90,7 @@ private fun SectorRow(b: SectorBar, open: Boolean, onToggle: () -> Unit) {
         ) {
             Text(
                 b.row.name, color = if (open) MarksyTheme.PrimaryEmerald else MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
             CentredBar(b.share, tint, Modifier.width(MarksySize.ProgressWidth).height(MarksySize.BarWide))
             Text(
@@ -183,7 +183,7 @@ private fun ScreensBlock(screens: ScreensDto, open: String?, onOpen: (String?) -
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
                     ) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-                            Text(s.name, color = if (on) MarksyTheme.PrimaryEmerald else MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.name, color = if (on) MarksyTheme.PrimaryEmerald else MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(ScreenBoard.line(s, screens.asOf), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(
@@ -221,7 +221,7 @@ private fun ScreenMatches(id: String, onOpenStock: (String) -> Unit) {
                     Modifier.marksyRow(onClick = { onOpenStock(m.symbol) }, onClickLabel = "Open ${m.symbol}"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)
                 ) {
-                    Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(ScreenBoard.matched(m.matchedOn), color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(
                         ScreenBoard.move(m.moveSinceMatchedPct), color = trackColor(SectorBoard.tone(m.moveSinceMatchedPct)), style = MarksyType.Small,

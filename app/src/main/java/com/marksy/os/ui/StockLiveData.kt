@@ -76,7 +76,7 @@ fun rememberStockLive(symbol: String, range: ChartRange, refreshKey: Any, minute
         !hasToken -> "Connect Upstox in More → Upstox market data for the live price, chart and market depth."
         key != null && instrument == null -> "Upstox doesn't list $symbol, so there's no live price or chart."
         error is UpstoxAuthException -> "Your Upstox token has expired. Paste a fresh one in More → Upstox market data."
-        error != null -> "Live data unavailable right now: ${error.message}"
+        error != null -> "Live data unavailable right now."
         else -> null
     }
     return StockLive(

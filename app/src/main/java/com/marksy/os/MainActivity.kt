@@ -43,6 +43,8 @@ import com.marksy.os.intelligence.DashboardSnapshot
 import com.marksy.os.intelligence.NotificationTrend
 import com.marksy.os.clock.ClockZones
 import com.marksy.os.ui.MarksyList
+import com.marksy.os.ui.MarksyNavigationBar
+import com.marksy.os.ui.MarksyNavigationItem
 import com.marksy.os.ui.WorldClockSettings
 import com.marksy.os.weather.Weather
 import com.marksy.os.weather.WeatherRepository
@@ -660,8 +662,7 @@ class MainActivity : ComponentActivity() {
                                 screenTitle.orEmpty(),
                                 color = MarksyTheme.TextPrimary,
                                 style = MarksyType.Title,
-                                maxLines = 1,
-                                softWrap = false
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                             titleNote?.let {
                                 if (!tabPage) Spacer(Modifier.width(MarksySpace.Tight))
@@ -669,7 +670,7 @@ class MainActivity : ComponentActivity() {
                                 Column(Modifier.weight(1f, fill = false)) {
                                     Text(
                                         it, color = MarksyTheme.PrimaryEmerald, style = if (tabPage) MarksyType.Lead else MarksyType.Caption,
-                                        fontWeight = FontWeight.SemiBold, maxLines = if (tabPage) 1 else 2,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2,
                                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         modifier = Modifier.let { m -> if (selectedTab == 1 && (!inbox || inboxFilterName == com.marksy.os.ui.InboxCapturedFilter)) m.clickable { showCaptureHealth = true } else m }
                                     )
@@ -695,17 +696,15 @@ class MainActivity : ComponentActivity() {
             bottomBar = {
                 Column {
                 CaptureSessionBar()
-                NavigationBar(
-                    containerColor = MarksyTheme.Surface,
-                    contentColor = MarksyTheme.TextSecondary
-                ) {
+                MarksyNavigationBar {
                     (if (inbox) tabs.indices.toList() else listOf(0, 2, 3, 4)).forEach { index ->
                         val icon = tabs[index].second
                         val label = tabs[index].first
                         // A header page (Plan, Ask, Timeline…) covers the tab, so no tab shows as current.
                         val current = selectedTab == index && !hostOpen
-                        NavigationBarItem(
-                            selected = current,
+                        val alert = if (inbox && index == 1) inboxSummary.needsYou else 0
+                        MarksyNavigationItem(
+                            label, icon, current, alert = alert, alertDescription = "$label, $alert need you",
                             onClick = {
                                 // Tapping a tab also closes any open sub-screen (Timeline, Calendar, …).
                                 showTimeline = false; showCalendar = false; showInsights = false
@@ -716,22 +715,7 @@ class MainActivity : ComponentActivity() {
                                 // Watchlist always opens on the fullest list.
                                 if (index == 2) watchView = ""
                                 selectedTab = index
-                            },
-                            icon = {
-                                if (inbox && index == 1 && inboxSummary.needsYou > 0) {
-                                    BadgedBox(badge = {
-                                        Badge(containerColor = MarksyTheme.Negative, contentColor = MarksyTheme.TextPrimary) { Text("${inboxSummary.needsYou}", style = MarksyType.Caption) }
-                                    }) { Icon(icon, contentDescription = "$label, ${inboxSummary.needsYou} need you", modifier = Modifier.size(MarksySize.IconLarge)) }
-                                } else Icon(icon, contentDescription = label, modifier = Modifier.size(MarksySize.IconLarge))
-                            },
-                            label = { Text(label, style = MarksyType.Meta, fontWeight = if (current) FontWeight.Bold else FontWeight.Medium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MarksyTheme.OnAccent,
-                                selectedTextColor = MarksyTheme.PrimaryEmerald,
-                                indicatorColor = MarksyTheme.PrimaryEmerald,
-                                unselectedIconColor = MarksyTheme.TextMuted,
-                                unselectedTextColor = MarksyTheme.TextMuted
-                            )
+                            }
                         )
                     }
                 }
@@ -1185,14 +1169,14 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
-        if (inbox) item { SettingsCard("Daily Digest", "TODAY", "Summary of today's notifications, built on this device.") { MarksyButton("Open Daily Digest", onClick = openDigest) } }
+        if (inbox) item { SettingsCard("Daily digest", "TODAY", "Summary of today's notifications, built on this device.") { MarksyButton("Open daily digest", onClick = openDigest) } }
         if (inbox) item {
             val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
             var pulseOn by remember { mutableStateOf(com.marksy.os.pulse.MarksyPulse.enabled(context)) }
             val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
                 scope.launch { com.marksy.os.pulse.MarksyPulse.update(context) }
             }
-            SettingsCard("Marksy Pulse", if (pulseOn) "ON" else "OFF", "A quiet notification with today's summary and next due item, readable on the lock screen. While locked it shows only counts and the market.", trailing = {
+            SettingsCard("Marksy pulse", if (pulseOn) "ON" else "OFF", "A quiet notification with today's summary and next due item, readable on the lock screen. While locked it shows only counts and the market.", trailing = {
                 com.marksy.os.ui.MarksySwitch(
                     checked = pulseOn,
                     onCheckedChange = { on ->
@@ -1203,7 +1187,7 @@ class MainActivity : ComponentActivity() {
                 )
             })
         }
-        if (inbox) item { SettingsCard("Daily Briefing", "LOCAL", "Morning, evening and overnight briefings built only from your notifications.") { MarksyButton("Open Briefing", onClick = openBriefing) } }
+        if (inbox) item { SettingsCard("Daily briefing", "LOCAL", "Morning, evening and overnight briefings built only from your notifications.") { MarksyButton("Open Briefing", onClick = openBriefing) } }
         item {
             SettingsCard(
                 "Upstox market data",
@@ -1213,9 +1197,9 @@ class MainActivity : ComponentActivity() {
                 MarksyButton(if (upstoxConfigured) "Manage Upstox" else "Connect Upstox", onClick = openUpstox)
             }
         }
-        if (inbox) item { SettingsCard("Marksy Health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open Health", onClick = openHealth) } }
+        if (inbox) item { SettingsCard("Marksy health", "LIVE", "Capture, connectors, processing, storage and battery status.") { MarksyButton("Open Health", onClick = openHealth) } }
         if (inbox) item { SettingsCard("30-day validation", "LOCAL", "Automatically collected accuracy, reliability and resource metrics.") { MarksyButton("Open Validation", onClick = openValidation) } }
-        if (inbox) item { SettingsCard("Rules & Automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open Rules", onClick = openRules) } }
+        if (inbox) item { SettingsCard("Rules & automation", "LOCAL", "Create custom rules to filter, group and route notifications.") { MarksyButton("Open Rules", onClick = openRules) } }
         item { SettingsCard("Notification access", if (access) "ON" else "OFF", if (!inbox) "Marksy reads tip messages only. Anything that is not a tip is ignored and not stored." else if (access) "Marksy OS can capture notifications." else "Enable notification access to start capturing.") { MarksyButton(if (access) "Manage Access" else "Open Access", onClick = { if (access) openAccess() else disclosing = true }) } }
         if (inbox) item { SettingsCard("WhatsApp connector", if (whatsappAccess) "ON" else "OPTIONAL", "Reads visible WhatsApp accessibility text for watchlist contacts.") { MarksyButton(if (whatsappAccess) "Manage Connector" else "Set Up Connector", onClick = openWhatsAppAccess) } }
         item {
@@ -1231,13 +1215,13 @@ class MainActivity : ComponentActivity() {
             val (first, second) = WorldClockSettings.zones.value
             val now = java.time.ZonedDateTime.now()
             SettingsCard("World clock", "${ClockZones.abbreviation(now.withZoneSameInstant(first))} / ${ClockZones.abbreviation(now.withZoneSameInstant(second))}", "Home shows ${ClockZones.cityName(first)} and ${ClockZones.cityName(second)}. Open the clocks to change either zone or convert a time.") {
-                MarksyButton("Open World Clock", onClick = { showZonePicker = true })
+                MarksyButton("Open world clock", onClick = { showZonePicker = true })
             }
         }
         if (inbox) item { SettingsCard("Insights", "LOCAL", "Review notification patterns and attention levels.") { MarksyButton("Open Insights", onClick = openInsights) } }
         if (inbox) item { SettingsCard("Timeline", "LOCAL", "Review meaningful events chronologically.") { MarksyButton("Open Timeline", onClick = openTimeline) } }
         if (inbox) item { SettingsCard("Calendar", "LOCAL", "Browse retained notification history by day.") { MarksyButton("Open Calendar", onClick = openCalendar) } }
-        item { SettingsCard("Watchlists", "${watchlists.size} LISTS", "Delete a watchlist and the stocks in it.") { MarksyButton("Manage Watchlists", onClick = { managingWatchlists = true }) } }
+        item { SettingsCard("Watchlists", "${watchlists.size} LISTS", "Delete a watchlist and the stocks in it.") { MarksyButton("Manage watchlists", onClick = { managingWatchlists = true }) } }
         item { SettingsCard("Local data", "7d / 30d", if (inbox) "Notifications expire after 7 days; trading events retained 30 days." else "Captured tips are kept for 30 days.") { MarksyButton(if (clearing) "Clearing…" else "Clear All Data", onClick = { showClear = true }, enabled = !clearing, color = MarksyTheme.Negative) } }
         item { com.marksy.os.ui.PrivacyRow() }
         item { com.marksy.os.ui.DeleteAccountRow(signedIn = signedInUserId != null, deleteAccount = deleteAccount) }

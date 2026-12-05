@@ -223,7 +223,7 @@ private fun CompareCard(name: String, body: ScorecardBodyDto, modifier: Modifier
         Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap), verticalAlignment = Alignment.CenterVertically) {
             ScoreBadge(body.trust.trustScore)
             Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
-                Text(name + if (onClick != null) " ›" else "", color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(name + if (onClick != null) " ›" else "", color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row {
                     Text("${body.performance.hitRatePct?.let { MarksyFormat.percent(it, 0, signed = false) } ?: "—"} hit · ", color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1)
                     Text(LedgerCalls.returnText(ret) ?: "—", color = ScorecardGraphics.returnTone(ret), style = MarksyType.Meta, maxLines = 1)
@@ -302,7 +302,7 @@ internal fun PromisedBars(p: Promised) {
 @Composable
 private fun NameAndTag(e: EntityScorecardDto, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
-        Text(e.name, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(e.name, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         TagChip(ScorecardSources.chip(e))
     }
 }

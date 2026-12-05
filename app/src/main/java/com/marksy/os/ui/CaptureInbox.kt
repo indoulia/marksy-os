@@ -152,7 +152,7 @@ private fun KeptOptionCard(c: TipCandidateEntity, now: Long, onRemove: () -> Uni
     }
     MarksyCard(border = MarksyTheme.flagBorder(MarksyTheme.YellowImportant)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(listOfNotNull(f.symbol, f.side?.name).joinToString(" · ").ifEmpty { "Option call" }, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(listOfNotNull(f.symbol, f.side?.name).joinToString(" · ").ifEmpty { "Option call" }, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(MarksySpace.Inner))
             Text(compactTime(c.capturedAt, now) ?: "", color = MarksyTheme.TextMuted, style = MarksyType.Meta)
         }
@@ -171,7 +171,7 @@ private fun TeaserCard(w: CaptureWorkflowEntity, inbox: CaptureInbox, now: Long)
         Row(verticalAlignment = Alignment.CenterVertically) {
             MarksyBadge(if (w.reason == "REDACTED") "Hidden" else "Teaser", MarksyTheme.YellowImportant, MarksyTheme.BadgeImportantBg)
             Spacer(Modifier.width(MarksySpace.Gap))
-            Text("Tip from ${inbox.sourceName(w.sourcePackage)} · ${compactTime(w.createdAt, now) ?: ""}", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Tip from ${inbox.sourceName(w.sourcePackage)} · ${compactTime(w.createdAt, now) ?: ""}", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(
             if (failure != null) CaptureMessages.failure(failure) else "The notification doesn't show the tip. Open the app to read it, or capture it from the screen.",
@@ -208,7 +208,7 @@ private fun CandidateRow(c: TipCandidateEntity, inbox: CaptureInbox, now: Long) 
     val f = c.fields
     val side = f.side?.name?.lowercase()?.replaceFirstChar { it.uppercase() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(listOfNotNull(side, f.symbol).joinToString(" ").ifEmpty { "Tip to check" }, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(listOfNotNull(side, f.symbol).joinToString(" ").ifEmpty { "Tip to check" }, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(MarksySpace.Inner))
         Text(compactTime(c.capturedAt, now) ?: "", color = MarksyTheme.TextMuted, style = MarksyType.Meta)
     }

@@ -55,7 +55,7 @@ internal fun CallsBox(
         }
         AnalysisSection(analysis)
         if (calls.channels.isNotEmpty()) {
-            Text("External", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, modifier = Modifier.padding(top = MarksySpace.Gap))
+            MarksyCardHeader("External", Modifier.padding(top = MarksySpace.Gap))
         }
         calls.channels.forEach { c ->
             CallGroup(c.name, LedgerCalls.channelType(c.type), c.scorecard, c.tips, withCaller = true, livePrice, onOpenTip, follow(FollowKey.channel(c.channelId), c.name))
@@ -76,7 +76,7 @@ private fun CallGroup(
             Column(Modifier.weight(1f)) {
                 Text(
                     name + (kind?.let { " · $it" } ?: ""), color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
                 Text(LedgerCalls.recordText(record), color = MarksyTheme.TextSecondary, style = MarksyType.Caption, maxLines = 1)
             }
@@ -84,7 +84,7 @@ private fun CallGroup(
         }
         if (open.isEmpty() && past.isEmpty()) Text("No tip on this stock", color = MarksyTheme.TextMuted, style = MarksyType.Meta)
         open.forEach { t -> OpenCall(t, withCaller, livePrice) { onOpenTip(t.tipId) } }
-        if (past.isNotEmpty()) Collapsible("Past calls (${past.size})", summary = null) {
+        if (past.isNotEmpty()) Collapsible("Past tips (${past.size})", summary = null) {
             past.forEach { t ->
                 Text(
                     LedgerCalls.pastLine(t, withCaller), color = toneColor(LedgerCalls.tone(t)), style = MarksyType.Meta, maxLines = 2,
@@ -114,8 +114,8 @@ internal fun ProgressBar(stop: Double, entry: Double, target: Double, price: Dou
     Column(Modifier.fillMaxWidth().padding(top = MarksySpace.Gap)) {
         Canvas(Modifier.fillMaxWidth().height(MarksySize.Strip)) {
             val mid = size.height / 2
-            drawLine(MarksyTheme.Negative.copy(alpha = .5f), Offset(0f, mid), Offset(size.width * at(entry), mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
-            drawLine(MarksyTheme.PrimaryEmerald.copy(alpha = .5f), Offset(size.width * at(entry), mid), Offset(size.width, mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
+            drawLine(MarksyTheme.Negative.copy(alpha = MarksyAlpha.Half), Offset(0f, mid), Offset(size.width * at(entry), mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
+            drawLine(MarksyTheme.PrimaryEmerald.copy(alpha = MarksyAlpha.Half), Offset(size.width * at(entry), mid), Offset(size.width, mid), MarksyDraw.Track.toPx(), StrokeCap.Round)
             drawLine(MarksyTheme.TextSecondary, Offset(size.width * at(entry), 0f), Offset(size.width * at(entry), size.height), MarksyDraw.Hairline.toPx())
             price?.let { drawCircle(MarksyTheme.TextPrimary, MarksyDraw.Marker.toPx(), Offset(size.width * at(it), mid)) }
         }

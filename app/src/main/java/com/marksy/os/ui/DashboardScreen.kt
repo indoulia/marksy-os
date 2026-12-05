@@ -217,7 +217,7 @@ fun DashboardScreen(
             item { AiSummaryBanner(HomeSummary.text(digest, (market as? MarketState.Loaded)?.snapshot, liveNifty)) }
         }
 
-        item { SectionLabel("AI Attention Required") }
+        item { SectionLabel("AI attention required") }
 
         if (attention.isEmpty()) {
             item {
@@ -238,7 +238,7 @@ fun DashboardScreen(
         }
 
         item {
-            SectionLabel("Latest Activity", trailing = {
+            SectionLabel("Latest activity", trailing = {
                 Row(Modifier.clip(MarksyShape.Chip).clickable(onClick = onOpenTimeline), verticalAlignment = Alignment.CenterVertically) {
                     Text("Timeline", color = MarksyTheme.PrimaryEmerald, style = MarksyType.Body, fontWeight = FontWeight.SemiBold)
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MarksyTheme.PrimaryEmerald, modifier = Modifier.size(MarksySize.Icon))

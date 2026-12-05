@@ -343,7 +343,7 @@ internal fun SourceStackCard(
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stack.label, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)
                 )
                 if (stack.isSms) {
                     Spacer(Modifier.width(MarksySpace.Inner))
@@ -497,7 +497,7 @@ private fun EarlierList(
                 headerDrag.fillMaxWidth().clickable(enabled = stack.threads.size > STACK_VISIBLE) { onToggle(key) }.padding(vertical = MarksySpace.Gap),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.alpha(0.8f)) { SourceIcon(style, MarksySize.IconLarge, MarksySize.IconSmall) }
+                Box(Modifier.alpha(MarksyAlpha.Strong)) { SourceIcon(style, MarksySize.IconLarge, MarksySize.IconSmall) }
                 Spacer(Modifier.width(MarksySpace.Gap))
                 Text(
                     "${stack.label} · ${stack.threads.size}", color = MarksyTheme.TextSecondary, style = MarksyType.Small, fontWeight = FontWeight.Medium,

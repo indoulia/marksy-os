@@ -107,7 +107,7 @@ private fun CostsBlock(cost: Double?, parts: PaperCostPartsDto?) {
 @Composable
 internal fun CostPills(caption: String?, pills: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
-        caption?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        caption?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         if (pills.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             pills.forEach { VerdictPill(it, TrackTone.WARNING, small = true) }
         }
@@ -122,7 +122,7 @@ private fun DayCalendar(months: List<PaperMonth>, onDay: (PaperDayDto) -> Unit, 
     val m = months[index.coerceIn(months.indices)]
     Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(PaperRecordView.monthCaption(m.month), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(PaperRecordView.monthCaption(m.month), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (months.size > 1) {
                 MarksyIconButton(Icons.Default.ChevronLeft, "Previous month", { index-- }, enabled = index > 0, small = true)
                 MarksyIconButton(Icons.Default.ChevronRight, "Next month", { index++ }, enabled = index < months.lastIndex, small = true)
@@ -204,7 +204,7 @@ internal fun PaperDaySheetContent(day: PaperDayDto, detail: MarketDataState<Pape
         PaperRecordView.strip(day.grossInr, day.costInr, day.netInr)?.let { MoneyStripView(it) }
         CostsBlock(day.costInr, day.costParts)
         Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Text(PaperRecordView.picksCaption(picks.orEmpty()), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1)
+            Text(PaperRecordView.picksCaption(picks.orEmpty()), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             when {
                 picks != null -> picks.forEach { PickRow(it, day.sessionDate) }
                 detail == null || detail == MarketDataState.Loading -> Text("Loading trades…", color = MarksyTheme.TextMuted, style = MarksyType.Small)
@@ -226,10 +226,10 @@ internal fun PendingDaySheetContent(day: LocalDate, picks: StrategyPicksDto?) {
             VerdictPill(PaperRecordView.pendingPill(day))
         }
         val items = picks?.items.orEmpty()
-        Text(PaperRecordView.pendingPicksCaption(items.size), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 1)
+        Text(PaperRecordView.pendingPicksCaption(items.size), color = MarksyTheme.TextSecondary, style = MarksyType.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
         items.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 val short = p.side == "SHORT"
                 MarksyBadge(p.side, if (short) MarksyTheme.Negative else MarksyTheme.Positive, if (short) MarksyTheme.BadgeUrgentBg else MarksyTheme.BadgeTradingBg)
             }
@@ -241,7 +241,7 @@ internal fun PendingDaySheetContent(day: LocalDate, picks: StrategyPicksDto?) {
 private fun PickRow(p: PaperPickDto, sessionDate: String) {
     Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(p.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(PaperRecordView.pickKept(p), color = trackColor(PaperRecordView.pickTone(p)), style = MarksyType.Small, fontWeight = FontWeight.Bold, maxLines = 1)
         }
         Text(PaperRecordView.pickLine(p, sessionDate), color = MarksyTheme.TextMuted, style = MarksyType.Meta)

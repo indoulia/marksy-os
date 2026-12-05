@@ -103,7 +103,7 @@ private fun RatiosCard(f: StockFundamentals, price: Double?) {
         val graham = if (price != null && pe != null && pb != null) UpstoxFundamentals.grahamNumber(price, pe, pb) else null
         val dupont = UpstoxFundamentals.dupont(f.yearly, f.balance)
         if (graham != null || dupont != null) {
-            Text("Value checks · Marksy calculation", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead)
+            MarksyCardHeader("Value checks · Marksy calculation")
             if (graham != null && price != null) {
                 val gap = (price - graham) / graham * 100
                 Text(
@@ -239,7 +239,7 @@ private fun Bars(history: List<FinancialPeriod>) {
                 p.change?.let { Text(it, color = if (it.startsWith("-")) MarksyTheme.Negative else MarksyTheme.Positive, style = MarksyType.Caption, maxLines = 1) }
                 Box(
                     Modifier.padding(top = MarksySpace.Hair).fillMaxWidth(.7f).fillMaxHeight((abs(p.value) / peak * .62).toFloat().coerceAtLeast(.02f))
-                        .clip(MarksyShape.BarTop).background(if (p.value >= 0) MarksyTheme.Positive.copy(alpha = .75f) else MarksyTheme.Negative.copy(alpha = .75f))
+                        .clip(MarksyShape.BarTop).background(if (p.value >= 0) MarksyTheme.Positive.copy(alpha = MarksyAlpha.Strong) else MarksyTheme.Negative.copy(alpha = MarksyAlpha.Strong))
                 )
                 Text(p.period, color = MarksyTheme.TextMuted, style = MarksyType.Caption, maxLines = 1, modifier = Modifier.padding(top = MarksySpace.Hair))
             }

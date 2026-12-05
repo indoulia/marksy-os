@@ -48,7 +48,7 @@ internal fun QuoteGrid(items: List<Triple<String, String, Double?>>, watchable: 
                 row.forEach { (name, price, change) ->
                     Column(Modifier.weight(1f).clip(MarksyShape.Chip).then(if (onOpen != null) Modifier.clickable { onOpen(name) } else Modifier)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            Text(name, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                             if (watchable) WatchlistButton(name, small = true)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {

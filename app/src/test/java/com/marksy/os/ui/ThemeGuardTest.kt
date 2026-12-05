@@ -22,7 +22,12 @@ class ThemeGuardTest {
         Rule("corner radius", Regex("""RoundedCornerShape\(|CornerSize\(""")),
         Rule("named colour", Regex("""Color\.(White|Black|Gray|LightGray|DarkGray|Red|Green|Blue|Yellow|Cyan|Magenta)\b""")),
         Rule("text style", Regex("""(?<![A-Za-z])TextStyle\(""")),
-        Rule("stock Material control", Regex("""(?<![A-Za-z.])(Button|OutlinedButton|TextButton|IconButton|Card|AlertDialog|OutlinedTextField|TextField|FilterChip|AssistChip|SuggestionChip|InputChip|HorizontalDivider|Divider|CircularProgressIndicator|Switch|DropdownMenu|DropdownMenuItem|ModalBottomSheet|DatePickerDialog)\(""")),
+        Rule("stock Material control", Regex("""(?<![A-Za-z.])(Button|OutlinedButton|TextButton|IconButton|Card|AlertDialog|OutlinedTextField|TextField|FilterChip|AssistChip|SuggestionChip|InputChip|HorizontalDivider|Divider|CircularProgressIndicator|Switch|DropdownMenu|DropdownMenuItem|ModalBottomSheet|DatePickerDialog|Checkbox|TriStateCheckbox|RadioButton|Slider|RangeSlider|TopAppBar|CenterAlignedTopAppBar|MediumTopAppBar|LargeTopAppBar|BottomAppBar|NavigationBar|NavigationBarItem|NavigationRail|Badge|BadgedBox|TabRow|ScrollableTabRow|Tab|FloatingActionButton|SmallFloatingActionButton|ExtendedFloatingActionButton|LinearProgressIndicator|ElevatedCard|OutlinedCard|ElevatedButton|FilledTonalButton|FilledIconButton|OutlinedIconButton|ListItem|Snackbar|ElevatedFilterChip|ElevatedAssistChip|ElevatedSuggestionChip)\(""")),
+        Rule("see-through literal", Regex("""(?:alpha\s*=\s*|\.alpha\()\.?\d|const val \w*ALPHA\b""")),
+        Rule("rupee as Rs", Regex("""\bRs\.? ?\$|"Rs\.? ?"""")),
+        Rule("minus sign", Regex(""""-\$|"-" *\+|"−"""")),
+        // Logs may carry it; a screen says what failed in its own words.
+        Rule("exception text", Regex("""(?m)^(?!.*\b(?:DiagLog|Log)\.\w\().*\$\{(?:e|it|error|err|ex|t|throwable|exception|cause)\.(?:message|localizedMessage)\}""")),
         Rule("toast", Regex("""Toast\.makeText""")),
         Rule("date pattern", Regex("""DateTimeFormatter\.ofPattern|SimpleDateFormat\(""")),
         Rule("number format", Regex("""String\.format\(|"%[-+0-9.,]*[df]"""")),
@@ -75,6 +80,26 @@ class ThemeGuardTest {
             }
         }
         assertTrue("Use the Marksy theme instead:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    // Owner 2026-12-05: a name or title (strategy, source, company, symbol, page) wraps to two lines, never cut to one.
+    @Test
+    fun namesAreNeverCutToOneLine() {
+        val text = Regex("""(?<![A-Za-z.])Text\(""")
+        val name = Regex("""^\s*(?:[a-z]\w*\.)*(?:name|companyName|sourceName|channelName|symbol|title|headline)\b""")
+        val cut = Regex("""maxLines = 1\b|softWrap = false""")
+        val root = File("src/main/java")
+        val problems = root.walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
+            val code = file.readText()
+            text.findAll(code).mapNotNull { m ->
+                var depth = 1
+                var end = m.range.last + 1
+                while (depth > 0 && end < code.length) { when (code[end]) { '(' -> depth++; ')' -> depth-- }; end++ }
+                val call = code.substring(m.range.last + 1, end - 1)
+                if (name.containsMatchIn(call) && cut.containsMatchIn(call)) "${file.relativeTo(root).invariantSeparatorsPath}:${code.take(m.range.first).count { it == '\n' } + 1}" else null
+            }
+        }.toList()
+        assertTrue("Let the name wrap: maxLines = 2, overflow = TextOverflow.Ellipsis\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
     // The theme files declare the tokens and their components use them: a dp or sp number sits only on a token's own line.

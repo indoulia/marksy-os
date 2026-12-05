@@ -107,7 +107,7 @@ internal fun TestThisScreen(
             MarksyRowCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
                     Text(symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead)
-                    (loaded?.companyName ?: companyName)?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    (loaded?.companyName ?: companyName)?.let { Text(it, color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -189,7 +189,7 @@ private fun TipTerms(t: LedgerTipDto) {
             t.direction?.let { SideBadge(it == "SELL") }
             Text(
                 listOfNotNull(t.channel?.name, t.caller?.name, LedgerCalls.day(t.firstSeenAt)).joinToString(" · "),
-                color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1, overflow = TextOverflow.Ellipsis
+                color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }
         MarksyStatRow {

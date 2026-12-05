@@ -40,14 +40,14 @@ class MarketOverviewScreenTest {
 
         // Open/live status moved to the page title; the raw API enum must never leak into the page. Indices sit in Home's Market Pulse card, folded here.
         compose.onNodeWithText("MARKET_HOURS").assertDoesNotExist()
-        compose.onNodeWithText("Market Pulse").assertExists()
+        compose.onNodeWithText("Market pulse").assertExists()
     }
 
     @Test
     fun unavailableStateShowsExplicitMessageNotZero() {
         compose.setContent { MarketOverviewScreen(state = MarketDataState.Unavailable, padding = androidx.compose.foundation.layout.PaddingValues()) }
 
-        compose.onNodeWithText("Market Intelligence is not configured", substring = true).assertExists()
+        compose.onNodeWithText("Market intelligence is not configured", substring = true).assertExists()
     }
 
     @Test

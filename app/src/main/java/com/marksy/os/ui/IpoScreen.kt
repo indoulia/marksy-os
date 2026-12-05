@@ -340,7 +340,7 @@ private fun IpoCard(ipo: IpoListItemDto, lane: Lane, now: ZonedDateTime, detail:
             Spacer(Modifier.width(MarksySpace.ListGap))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(ipo.companyName, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(ipo.companyName, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (ipo.isSme) SmeTag()
                     if (watched) Icon(Icons.Filled.BookmarkAdded, "Watching", tint = MarksyTheme.PrimaryEmerald, modifier = Modifier.padding(start = MarksySpace.Tight).size(MarksySize.IconSmall))
                 }

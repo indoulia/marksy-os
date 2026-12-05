@@ -81,7 +81,24 @@ object MarksyTheme {
     val DialogBody = TextStyle(color = TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
 
     /** A card border tinted to flag the card (a warning, a lane, a source); one strength everywhere. */
-    fun flagBorder(color: Color) = color.copy(alpha = .5f)
+    fun flagBorder(color: Color) = color.copy(alpha = MarksyAlpha.Half)
+
+    /** A heat-map cell (calendar day, seasonality month): [share] of the way from a wash to a strong tint. */
+    fun heat(color: Color, share: Float) = color.copy(alpha = MarksyAlpha.Wash + (MarksyAlpha.Strong - MarksyAlpha.Wash) * share.coerceIn(0f, 1f))
+}
+
+/** How see-through a colour is drawn; every faded mark picks one of these. */
+object MarksyAlpha {
+    /** A tint behind a mark: a depth bar, a waiting chip, a rating panel, the edge of the Ask orb's glow. */
+    const val Wash = .12f
+    /** A chart's area under its line, and the Ask orb's glow. */
+    const val Fill = .25f
+    /** A secondary mark: volume bars, a range band, a dim slice. */
+    const val Soft = .35f
+    /** A track or rule in a colour, an early or projected line, a muted block, a flagged card's border. */
+    const val Half = .5f
+    /** A mark just under full colour: a bar, a reference line, a link. */
+    const val Strong = .75f
 }
 
 /** One colour pair per message source (avatar, tile, chip): the accent drawn on its dark badge background. */

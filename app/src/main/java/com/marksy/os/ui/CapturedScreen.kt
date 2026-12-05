@@ -197,7 +197,7 @@ private fun NeedCard(need: NeedItem, now: Long, onOpen: () -> Unit, onRetry: (Lo
             Spacer(Modifier.width(MarksySpace.Gap))
             Text("${sourceOf(r)} · ${compactTime(r.event.postedAt, now) ?: ""}", color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(r.headline, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(r.headline, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             if (failed) noteLabel(r.event.deliveryNote) ?: "Marksy did not receive this tip." else "Android is holding the send back; it goes out when the phone allows.",
             color = MarksyTheme.TextSecondary, style = MarksyType.Small
@@ -243,7 +243,7 @@ private fun StackCard(id: String, stack: CapturedStack, now: Long, quotes: Map<S
 @Composable
 private fun TipRow(r: CapturedRow, now: Long, firstRow: Boolean, quotes: Map<String, com.marksy.os.upstox.UpstoxLtp> = emptyMap()) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(r.headline, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(r.headline, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(MarksySpace.Inner))
         Text(compactTime(r.event.postedAt, now) ?: "", color = MarksyTheme.TextMuted, style = MarksyType.Meta)
     }

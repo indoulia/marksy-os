@@ -127,7 +127,7 @@ fun DailyDigestScreen(
                     MarksyCardHeader("Top sources")
                     digest.topSources.forEach { (name, count) ->
                         Row(Modifier.fillMaxWidth().padding(vertical = MarksySpace.Tight), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(name, color = MarksyTheme.TextSecondary, style = MarksyType.Body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(name, color = MarksyTheme.TextSecondary, style = MarksyType.Body, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Text("$count", color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -174,7 +174,7 @@ private fun AttentionRow(event: NotificationEventEntity, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(event.title.ifBlank { "Notification event" }, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(event.title.ifBlank { "Notification event" }, color = MarksyTheme.TextPrimary, style = MarksyType.Body, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 event.sourceName.ifBlank { "System" } + " · " + compactTime(event.postedAt).orEmpty(),
                 color = MarksyTheme.TextMuted,

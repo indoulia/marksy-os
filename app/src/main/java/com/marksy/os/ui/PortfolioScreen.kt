@@ -380,7 +380,7 @@ private fun PnlBox(title: String, pnl: Double?, pct: Double?, selected: Boolean,
     }
 }
 
-private val SliceColors = listOf(MarksyTheme.BlueFinance, MarksyTheme.EmailBlue, MarksyTheme.BlueFinance.copy(alpha = .6f), MarksyTheme.BlueFinance.copy(alpha = .35f))
+private val SliceColors = listOf(MarksyTheme.BlueFinance, MarksyTheme.EmailBlue, MarksyTheme.BlueFinance.copy(alpha = MarksyAlpha.Half), MarksyTheme.BlueFinance.copy(alpha = MarksyAlpha.Soft))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -423,7 +423,7 @@ private fun AllocationBar(rows: List<HoldingRow>, open: Boolean, onToggle: () ->
 private fun AllocationRow(slice: AllocationSlice, max: Double, line: Double?) {
     val over = line != null && PortfolioFlags.concentrated(slice.pct)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(slice.name, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(MarksySize.ColumnLabel))
+        Text(slice.name, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(MarksySize.ColumnLabel))
         BoxWithConstraints(Modifier.weight(1f).height(MarksySize.BarWide)) {
             Box(Modifier.fillMaxWidth().height(MarksySize.Bar).align(Alignment.Center).clip(MarksyShape.Badge).background(MarksyTheme.SurfaceRaised))
             Box(
@@ -467,7 +467,7 @@ private fun NeedsCard(item: NeedsLook, sectorPct: Map<String, Double>, onWhy: ()
             ).joinToString(" · "),
             color = MarksyTheme.TextMuted, style = MarksyType.Meta
         )
-        Text("${displayName(h.name)} · ${MarksyFormat.rupees(r.price)}", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${displayName(h.name)} · ${MarksyFormat.rupees(r.price)}", color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(needBody(item, sectorPct), color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 3, overflow = TextOverflow.Ellipsis)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             Pill("Open stock", onClick = onOpen)
@@ -571,7 +571,7 @@ private fun HoldingLine(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(h.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(h.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 flag?.let {
                     Spacer(Modifier.width(MarksySpace.Inner))
                     Box(Modifier.size(MarksySize.Dot).clip(CircleShape).background(severityColors(it).first))
@@ -591,7 +591,7 @@ private fun HoldingLine(
             // Full width is 25% of the portfolio.
             Box(
                 Modifier.padding(top = MarksySpace.Inner).fillMaxWidth((r.weightPct / 25).coerceIn(0.0, 1.0).toFloat()).height(MarksyDraw.Line)
-                    .clip(MarksyShape.Badge).background(MarksyTheme.BlueFinance.copy(alpha = .6f))
+                    .clip(MarksyShape.Badge).background(MarksyTheme.BlueFinance.copy(alpha = MarksyAlpha.Half))
             )
         } else {
             HoldingDetail(r, period, onOpen, onAlert, onToggle)

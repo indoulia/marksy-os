@@ -207,7 +207,7 @@ private fun SheetHeader(m: TipCardModel, impliedStatus: String?) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MarksySpace.Tight)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-                Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Title, maxLines = 1)
+                Text(m.symbol, color = MarksyTheme.TextPrimary, style = MarksyType.Title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 SideBadge(m.sell)
                 TipTrack.shownStatus(m.status, impliedStatus)?.let { Text(it, color = trackColor(m.statusTone), style = MarksyType.Small, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
@@ -349,7 +349,7 @@ private fun ScoreValue(s: SheetScore, onClick: (() -> Unit)?) {
         (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = MarksySpace.Hair),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        s.name?.let { Text("$it ", color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 1) }
+        s.name?.let { Text("$it ", color = MarksyTheme.TextSecondary, style = MarksyType.Small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)) }
         Text(s.score?.toString() ?: "—", color = s.score?.let { trackColor(TipTrack.band(it)) } ?: MarksyTheme.TextMuted, style = MarksyType.Body, fontWeight = FontWeight.Bold, maxLines = 1)
         s.note?.let { Text((if (s.name != null) " · " else " ") + it, color = MarksyTheme.TextMuted, style = MarksyType.Small, maxLines = 1) }
         if (onClick != null) Text(" ›", color = MarksyTheme.TextSecondary, style = MarksyType.Small)
