@@ -78,8 +78,12 @@ object TradingAsk {
     data class Answer(
         val text: String, val rows: List<Row> = emptyList(), val basis: String? = null, val link: Link? = null,
         val metrics: List<Metric> = emptyList(), val bars: List<Bar> = emptyList(), val barMax: Double? = null,
-        val outcomes: ScorecardCountsDto? = null, val note: String? = null, val followUps: List<String> = emptyList(), val symbol: String? = null
+        val outcomes: ScorecardCountsDto? = null, val note: String? = null, val followUps: List<String> = emptyList(), val symbol: String? = null,
+        val status: Status? = null, val retry: Boolean = false
     )
+
+    /** An answer with no figures to show draws as an icon and one short line, never a sentence about why. */
+    enum class Status { EMPTY, PROBLEM, SIGN_IN, LIMIT, NOT_FOUND, ADVICE, GUIDE }
 
     /** A question and its answer; null while the data is read. */
     data class Exchange(val question: String, val answer: Answer?)
@@ -98,6 +102,7 @@ object TradingAsk {
     const val HOLDINGS_PROMPT = "How are my Upstox holdings?"
     private const val MARKET_TODAY = "How is the market today?"
     private const val UNREAD_DATE = "I couldn't read that date. Try \"since 1 Nov\"."
+    private val MEASURED = listOf("How are my open tips?", "Show Marksy's setups", "Which source can I trust most?")
     private const val MAX_ROWS = 5
     // Gainers, then losers.
     private const val MOVERS = 3
@@ -175,9 +180,9 @@ object TradingAsk {
     suspend fun answer(question: String, data: Data, today: LocalDate = LocalDate.now(IST)): Answer {
         val r = route(question)
         val a = when (r.kind) {
-            Kind.HELP -> Answer(HELP, followUps = Prompts.filter { route(it).kind != Kind.HELP } + HOLDINGS_PROMPT)
-            Kind.ADVICE -> Answer("$NO_ADVICE I can tell you what Marksy has measured: your open tips, Marksy's setups, a source's record or the tips on a stock.")
-            Kind.UNKNOWN -> Answer(FALLBACK)
+            Kind.HELP -> Answer(HELP, followUps = Prompts.filter { route(it).kind != Kind.HELP } + HOLDINGS_PROMPT, status = Status.GUIDE)
+            Kind.ADVICE -> Answer(NO_ADVICE, followUps = MEASURED, status = Status.ADVICE, note = "I can tell you what Marksy has measured: your open tips, Marksy's setups, a source's record or the tips on a stock.")
+            Kind.UNKNOWN -> Answer(FALLBACK, followUps = Prompts.filter { route(it).kind != Kind.HELP }, status = Status.GUIDE)
             Kind.SETUPS -> setups(data.repo)
             Kind.TIPS_TODAY -> tipsToday(data.repo, today, window(question, today))
             Kind.OPEN_TIPS -> openTips(data.repo)
@@ -196,7 +201,7 @@ object TradingAsk {
         val all = pages { c -> repo.activePredictions(c).map { it.items to it.nextCursor } }.let { s -> s.orNull() ?: return missing(s, "Marksy's setups") }
         val setups = all.filter { LedgerCalls.isLive(it) && it.ledger?.let(TipTrack::waiting) != false }.distinctBy { it.predictionId }
         val link = Link("Open Setups", Open.Trading(TradingSetupsFilter))
-        if (setups.isEmpty()) return Answer("Marksy has no setups waiting to buy right now.", link = link)
+        if (setups.isEmpty()) return empty("Marksy has no setups waiting to buy right now.", link)
         // With cards, the text is one line the cards can't give; names and levels are in the cards.
         val engine = repo.scorecards(ScorecardEntity.ENGINE, ScorecardQuery(entity = ScorecardEntity.ENGINE)).orNull()?.items?.let(::predictionEngineCard)
         val trust = listOfNotNull(engine?.body?.trust?.trustScore?.let { Metric("Trust", "$it", trustTone(it)) })
@@ -204,7 +209,7 @@ object TradingAsk {
     }
 
     private suspend fun tipsToday(repo: MarketIntelligenceRepository, today: LocalDate, w: Window?): Answer {
-        if (w?.unread == true) return Answer(UNREAD_DATE)
+        if (w?.unread == true) return limit(UNREAD_DATE)
         val from = w?.from ?: today
         val label = w?.label ?: "today"
         val active = myTips(repo, "ACTIVE").let { s -> s.orNull() ?: return missing(s, "your tips") }
@@ -214,14 +219,14 @@ object TradingAsk {
             .filter { t -> LedgerCalls.listed(t) && seenOn(t)?.let { d -> d >= from && d <= today && (until == null || d < until) } == true }
             .distinctBy { it.tipId }.sortedByDescending { it.firstSeenAt }
         val basis = "Based on your tip record · ${label.replaceFirstChar { it.titlecase(Locale.ROOT) }}"
-        if (tips.isEmpty()) return Answer("No tips came in $label.", basis = basis)
+        if (tips.isEmpty()) return empty("No tips came in $label.", basis = basis)
         return Answer("${count(tips.size, "tip")} came in $label.", tips.take(MAX_ROWS).map(::tipRow), shown(basis, tips.size), Link("Open Trading", Open.Trading(TradingTipsFilter)))
     }
 
     private suspend fun openTips(repo: MarketIntelligenceRepository): Answer {
         val tips = myTips(repo, "ACTIVE").let { s -> s.orNull() ?: return missing(s, "your tips") }.map { it.tip }.filter(LedgerCalls::isOpen)
         val link = Link("Open Trading", Open.Trading(TradingTipsFilter))
-        if (tips.isEmpty()) return Answer("You have no open tips.", link = link)
+        if (tips.isEmpty()) return empty("You have no open tips.", link)
         val waiting = tips.count(TipTrack::waiting)
         val checking = tips.count(LedgerCalls::isPendingCheck)
         val active = tips.filter { LedgerCalls.isActive(it) && !TipTrack.waiting(it) }
@@ -240,7 +245,7 @@ object TradingAsk {
 
     private suspend fun bestSource(repo: MarketIntelligenceRepository): Answer {
         val cards = repo.scorecards(ScorecardEntity.CHANNEL, ScorecardQuery()).let { s ->
-            if (s == MarketDataState.Empty) return Answer("None of your sources has a record yet.")
+            if (s == MarketDataState.Empty) return empty("None of your sources has a record yet.")
             s.orNull()?.items ?: return missing(s, "your sources' records")
         }
         val scored = cards.filter { it.body.trust.trustScore != null }.sortedByDescending { it.body.trust.trustScore }
@@ -261,13 +266,13 @@ object TradingAsk {
     private suspend fun market(repo: MarketIntelligenceRepository, question: String, today: LocalDate): Answer {
         val index = indexIn(normalize(question))
         val w = window(question, today) ?: return marketToday(repo, index, today)
-        if (w.unread) return Answer(UNREAD_DATE)
+        if (w.unread) return limit(UNREAD_DATE)
         return marketOver(repo, index ?: Index.NIFTY50, w, today)
     }
 
     private suspend fun marketToday(repo: MarketIntelligenceRepository, index: Index?, today: LocalDate): Answer {
         val s = repo.overview().let { st -> st.orNull() ?: return missing(st, "Marksy's market summary") }
-        if (s.indexes.isEmpty() && s.topGainers.isEmpty() && s.topLosers.isEmpty()) return Answer("Marksy's market summary has no figures right now.")
+        if (s.indexes.isEmpty() && s.topGainers.isEmpty() && s.topLosers.isEmpty()) return empty("Marksy's market summary has no figures right now.").copy(retry = true)
         val lead = index?.let { i -> s.indexes.firstOrNull { i.names(it.name) } } ?: s.indexes.firstOrNull()
         val name = index?.takeIf { i -> lead != null && i.names(lead.name) }?.label ?: lead?.name
         val session = sessionOf(s.asOf)
@@ -302,12 +307,12 @@ object TradingAsk {
     }
 
     private suspend fun marketOver(repo: MarketIntelligenceRepository, lead: Index, w: Window, today: LocalDate): Answer {
-        val from = w.from ?: return Answer(UNREAD_DATE)
-        val range = historyRange(from, today) ?: return Answer("Marksy's index history goes back about a year, so I can't measure ${w.label}.")
+        val from = w.from ?: return limit(UNREAD_DATE)
+        val range = historyRange(from, today) ?: return limit("Index history covers about a year.")
         val closes = repo.indexHistory(lead.api, range).let { s -> s.orNull() ?: return missing(s, "Marksy's index history") }.let(::closes)
-        val first = closes.firstOrNull() ?: return Answer("Marksy has no ${lead.label} history right now.")
-        if (first.first >= from) return Answer("Marksy's ${lead.label} history starts on ${MarksyFormat.day(first.first)}, so I can't measure ${w.label}.")
-        val m = move(closes, w) ?: return Answer("No session has closed ${w.label} yet.")
+        val first = closes.firstOrNull() ?: return empty("No ${lead.label} history yet.").copy(retry = true)
+        if (first.first >= from) return limit("${lead.label} history starts ${MarksyFormat.day(first.first)}.")
+        val m = move(closes, w) ?: return empty("No session has closed ${w.label} yet.")
         // The other indices over the very same closes, so the bars compare like with like.
         val others = Index.entries.filter { it != lead }.mapNotNull { i ->
             repo.indexHistory(i.api, range).orNull()?.let { move(closes(it), w) }?.takeIf { it.from == m.from && it.to == m.to }?.let { i to it }
@@ -410,6 +415,9 @@ object TradingAsk {
             Metric("Started", MarksyFormat.rupees(start)),
             change?.let { Metric("Change", MarksyFormat.percent(it), tone(it), up(it)) },
             Metric("Cash free", MarksyFormat.rupees(a.availableCash.toDouble())),
+            // With these the pills add up to the total, as the practice page's ring does.
+            a.followedCash.takeIf { it.signum() > 0 }?.let { Metric("In strategies", MarksyFormat.rupees(it.toDouble())) },
+            a.reservedCash.takeIf { it.signum() > 0 }?.let { Metric("Waiting orders", MarksyFormat.rupees(it.toDouble())) },
             a.realisedPnl.toDouble().takeIf { holdings.isEmpty() }?.let { Metric("Realised", MarksyFormat.signedRupees(it), tone(it), up(it)) },
             a.unrealisedPnl.toDouble().takeIf { holdings.isEmpty() }?.let { Metric("Unrealised", MarksyFormat.signedRupees(it), tone(it), up(it)) }
         )
@@ -424,7 +432,7 @@ object TradingAsk {
     private fun holdings(snapshot: HoldingsSnapshot?): Answer {
         val link = Link("Open Portfolio", Open.Holdings)
         val held = snapshot?.holdings.orEmpty()
-        if (snapshot == null || held.isEmpty()) return Answer("No Upstox holdings are in the app yet. Connect Upstox in Settings to see them here.", link = link)
+        if (snapshot == null || held.isEmpty()) return Answer("Connect Upstox to see your holdings.", link = link, status = Status.SIGN_IN, note = "Connect Upstox in Settings; holdings stay on this phone.")
         val value = held.sumOf { it.lastPrice * it.quantity }
         val invested = held.sumOf { it.averagePrice * it.quantity }
         val pct = if (invested > 0) " · ${MarksyFormat.percent((value - invested) / invested * 100)}" else ""
@@ -446,7 +454,7 @@ object TradingAsk {
 
     private suspend fun strategies(repo: MarketIntelligenceRepository): Answer {
         val list = repo.strategies().let { s ->
-            if (s == MarketDataState.Empty) return Answer("Marksy has no strategies listed yet.")
+            if (s == MarketDataState.Empty) return empty("Marksy has no strategies listed yet.")
             s.orNull() ?: return missing(s, "Marksy's strategies")
         }
         return Answer("Marksy has ${count(list.size, "strategy")} on paper.", list.take(MAX_ROWS).map(::strategyRow), "Paper results after costs", Link("Open Strategies", Open.Strategies))
@@ -479,7 +487,7 @@ object TradingAsk {
     private fun strategy(s: StrategyDto): Answer {
         val r = s.results
         val link = Link("Open ${s.label}", Open.Strategy(s.versionId, s.label))
-        val net = r.netPct ?: return Answer("${s.label} (${s.statusText}): no paper days yet.", basis = "Paper results after costs", link = link)
+        val net = r.netPct ?: return empty("${s.label} (${s.statusText}): no paper days yet.", link, "Paper results after costs")
         val bars = listOfNotNull(
             Bar(s.label, net, MarksyFormat.percent(net), tone(net)),
             r.indexPct?.let { Bar(AgainstIndexCopy.INDEX, it, MarksyFormat.percent(it), TrackTone.NEUTRAL) }
@@ -537,15 +545,19 @@ object TradingAsk {
 
     // ---------------------------------------------------------------- wording
 
-    private fun missing(state: MarketDataState<*>, what: String) = Answer(
-        when (state) {
-            MarketDataState.Unavailable -> "Marksy is not connected, so I can't see $what. Sign in to your Marksy account in Settings."
-            is MarketDataState.Error -> "I can't see $what right now: ${state.message.trimEnd('.')}."
-            else -> "I can't see $what right now."
-        }
+    // Owner 2026-12-05: the server's own error ("HTTP 422: Unknown index") is never the answer.
+    private fun missing(state: MarketDataState<*>, what: String) =
+        if (state == MarketDataState.Unavailable) Answer("Sign in to Marksy to see $what.", status = Status.SIGN_IN, note = "Sign in to your Marksy account in Settings.")
+        else Answer("Couldn't load $what.", status = Status.PROBLEM, retry = true)
+
+    private fun notFound(subject: String) = Answer(
+        "No match for \"$subject\".", status = Status.NOT_FOUND, followUps = MEASURED,
+        note = "I looked in your tips, sources, strategies and Marksy's stock data."
     )
 
-    private fun notFound(subject: String) = Answer("I couldn't find \"$subject\" in your tips, sources, strategies or Marksy's stock data. $FALLBACK")
+    private fun empty(text: String, link: Link? = null, basis: String? = null) = Answer(text, basis = basis, link = link, status = Status.EMPTY)
+
+    private fun limit(text: String) = Answer(text, status = Status.LIMIT)
 
     private class AgainstIndex(val metrics: List<Metric> = emptyList(), val bars: List<Bar> = emptyList(), val note: String? = null)
 

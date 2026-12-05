@@ -133,6 +133,37 @@ class TradingAskTest {
 
     private fun quote(symbol: String, change: Double) = LiveQuoteDto(symbol, null, 100.0, null, change, "CLOSED", null, null, null)
 
+    // Owner 2026-12-05: a failed read printed "Marksy Market API returned HTTP 422: Unknown index" as the answer.
+    @Test
+    fun aFailedReadIsAStatusWithRetryNotTheServerError() {
+        val a = ask("How did the Nifty 50 do this week?", Fake())
+        assertEquals(TradingAsk.Status.PROBLEM, a.status)
+        assertTrue(a.retry)
+        assertFalse(listOf("422", "HTTP", "Unknown", "API").any { it in a.text })
+    }
+
+    @Test
+    fun emptyAndOffTopicAnswersCarryAStatusAndQuestionsToTap() {
+        assertEquals(TradingAsk.Status.EMPTY, ask("Which tips came in today?", Fake()).status)
+        val unknown = ask("hello", Fake())
+        assertEquals(TradingAsk.Status.GUIDE, unknown.status)
+        assertTrue(unknown.followUps.isNotEmpty())
+        val advice = ask("what should i buy", Fake())
+        assertEquals(TradingAsk.Status.ADVICE, advice.status)
+        assertTrue(advice.followUps.isNotEmpty())
+    }
+
+    // Phone 2026-12-05: the pills showed ₹74,808 free of ₹1,00,000 with nothing for the ₹25,000 set aside for strategies.
+    @Test
+    fun practicePillsShowTheMoneyInStrategiesAndWaitingOrders() {
+        val fake = Fake().apply {
+            account = PracticeAccountDto(BigDecimal("100000"), BigDecimal("100000"), BigDecimal("192"), BigDecimal("74808"), BigDecimal.ZERO, BigDecimal("100000"),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, 1, BigDecimal("0.00225"), null, followedCash = BigDecimal("25000"))
+        }
+        val labels = ask("How is my practice portfolio?", fake).metrics.map { it.label }
+        assertTrue(labels.containsAll(listOf("Cash free", "In strategies", "Waiting orders")))
+    }
+
     // Phone 2026-12-05: "this week" answered with the day's change and a whole-market mover list of penny stocks.
     @Test
     fun aWeekQuestionMeasuresTheIndexOverTheWeekAndListsNoPennyStocks() {
@@ -163,7 +194,7 @@ class TradingAskTest {
         assertEquals("Nifty 50 rose 0.78% last week.", ask("How did the Nifty do last week?", fake, on = sat).text)
         assertEquals("Index daily closes · 20 Nov to 27 Nov", ask("How did the Nifty do last week?", fake, on = sat).basis)
         // Before the stored history: said, never stretched.
-        assertEquals("Marksy's Nifty 50 history starts on 20 Nov, so I can't measure since 1 Oct.", ask("Nifty since 1 Oct", fake, on = sat).text)
+        assertEquals("Nifty 50 history starts 20 Nov.", ask("Nifty since 1 Oct", fake, on = sat).text)
         assertEquals("No session has closed this week yet.", ask("How is the market this week?", fake, on = LocalDate.of(2026, 12, 7)).text)
         assertEquals("I couldn't read that date. Try \"since 1 Nov\".", ask("Nifty since whenever", fake, on = sat).text)
     }
@@ -338,18 +369,18 @@ class TradingAskTest {
 
         assertEquals(TradingAsk.NO_ADVICE + " Tata Consultancy last closed at ₹3,100.00 on 3 Dec.", a.text)
         assertTrue(a.metrics.toString(), Metric("Your tips", "None") in a.metrics)
-        assertEquals("${TradingAsk.NO_ADVICE} I can tell you what Marksy has measured: your open tips, Marksy's setups, a source's record or the tips on a stock.", ask("What should I buy?", Fake()).text)
+        assertEquals(TradingAsk.NO_ADVICE, ask("What should I buy?", Fake()).text)
     }
 
     @Test
     fun whatIsNotInTheAppIsSaidNeverInvented() {
         val unknown = ask("How is xyzzy doing?", Fake())
-        assertEquals("I couldn't find \"xyzzy\" in your tips, sources, strategies or Marksy's stock data. ${TradingAsk.FALLBACK}", unknown.text)
+        assertEquals("No match for \"xyzzy\".", unknown.text)
 
         val signedOut = runBlocking { TradingAsk.answer("How are my open tips?", TradingAsk.Data(MarketIntelligenceRepository(null)), today) }
-        assertEquals("Marksy is not connected, so I can't see your tips. Sign in to your Marksy account in Settings.", signedOut.text)
+        assertEquals("Sign in to Marksy to see your tips.", signedOut.text)
         assertFalse(signedOut.text.any(Char::isDigit))
-        assertEquals("I can't see Marksy's market summary right now: down.", ask("How is the market today?", Fake()).text)
+        assertEquals("Couldn't load Marksy's market summary.", ask("How is the market today?", Fake()).text)
         assertEquals(TradingAsk.FALLBACK, ask("hello", Fake()).text)
     }
 

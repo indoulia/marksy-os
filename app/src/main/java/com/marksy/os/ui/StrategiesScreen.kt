@@ -74,7 +74,7 @@ internal fun StrategiesScreen(repository: MarketIntelligenceRepository, padding:
 private fun StrategyRow(s: StrategyDto, follow: PracticeFollowDto?, onOpen: () -> Unit) {
     MarksyRowCard(onClick = onOpen, onClickLabel = "Open ${s.name}") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
-            Text(s.label, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(s.label, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             StatusBadge(s)
         }
         Column(verticalArrangement = Arrangement.spacedBy(MarksySpace.Hair)) {
@@ -327,7 +327,7 @@ private fun Picks(d: StrategyDetailDto) {
 internal fun FollowedStrategyRow(f: PracticeFollowDto, open: Boolean, onToggle: () -> Unit) {
     MarksyRowCard(onClick = onToggle, onClickLabel = "Show or hide days") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(f.label, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(f.label, color = MarksyTheme.TextPrimary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(MarksyFormat.signedRupees(f.resultInr.toDouble()), color = toneOf(f.resultInr.toDouble()), style = MarksyType.Body, fontWeight = FontWeight.SemiBold)
         }
         Text(followLine(f), color = MarksyTheme.TextMuted, style = MarksyType.Meta)

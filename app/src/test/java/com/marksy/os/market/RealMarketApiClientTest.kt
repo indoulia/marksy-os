@@ -54,5 +54,7 @@ class RealMarketApiClientTest {
 
         assertEquals("https://example.com/api/v1/instruments/RELIANCE", client.instrumentUrl("RELIANCE", includeCalls = false))
         assertEquals("https://example.com/api/v1/instruments/RELIANCE?include=calls", client.instrumentUrl("RELIANCE", includeCalls = true))
+        // Phone 2026-12-05: form encoding sent "NIFTY+50", which a path reads as a literal plus (HTTP 422).
+        assertEquals("https://example.com/api/v1/market/indices/NIFTY%2050/history?range=1M", client.indexHistoryUrl("NIFTY 50", "1M"))
     }
 }

@@ -115,8 +115,9 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
     override suspend fun liveFeedHealth(): LiveFeedHealthDto =
         LiveFeedHealthDto.parse(getData("$base/market/live/health"))
 
-    override suspend fun indexHistory(name: String, range: String): IndexHistoryDto =
-        IndexHistoryDto.parse(getData("$base/market/indices/${encode(name)}/history?range=${encode(range)}"))
+    override suspend fun indexHistory(name: String, range: String): IndexHistoryDto = IndexHistoryDto.parse(getData(indexHistoryUrl(name, range)))
+
+    internal fun indexHistoryUrl(name: String, range: String): String = "$base/market/indices/${encode(name)}/history?range=${encode(range)}"
 
     override suspend fun sectors(): List<SectorOptionDto> =
         SectorOptionDto.parseList(getDataArray("$base/market/sectors"))
@@ -350,7 +351,8 @@ class RealMarketApiClient(private val authRepository: com.marksy.os.gateway.Auth
         message?.let { ": ${it.take(300)}" } ?: ""
     } catch (_: Exception) { "" }
 
-    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+    // Form encoding writes a space as "+", which a URL path keeps as a literal plus ("NIFTY+50" was refused).
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 10_000

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,15 +22,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.TrendingUp
@@ -159,8 +169,12 @@ private fun AskAnswerView(exchange: TradingAsk.Exchange, onOpen: (TradingAsk.Ope
             if (answer == null) MarksyInlineLoader("Checking Marksy's data…") else {
                 var noteOpen by remember(exchange) { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Gap)) {
+                    answer.status?.let { StatusBadge(it) }
                     answer.symbol?.let { s -> SymbolChip(s) { onOpen(TradingAsk.Open.Stock(s)) } }
-                    Text(answer.text, color = MarksyTheme.TextPrimary, style = MarksyType.Body, modifier = Modifier.weight(1f))
+                    Text(
+                        answer.text, color = MarksyTheme.TextPrimary, style = MarksyType.Body, modifier = Modifier.weight(1f),
+                        fontWeight = if (answer.status != null) FontWeight.Medium else null
+                    )
                     if (answer.note != null) MarksyInfoButton(noteOpen, { noteOpen = !noteOpen }, "this answer")
                 }
                 answer.note?.takeIf { noteOpen }?.let { MarksyInfoNote(listOf(null to it)) }
@@ -173,10 +187,32 @@ private fun AskAnswerView(exchange: TradingAsk.Exchange, onOpen: (TradingAsk.Ope
                 if (answer.followUps.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner), verticalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
                     answer.followUps.forEach { q -> Pill(q, compact = true) { onAsk(q) } }
                 }
-                answer.link?.let { link -> Pill(link.label) { onOpen(link.open) } }
+                if (answer.retry || answer.link != null) Row(horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
+                    if (answer.retry) Pill("Try again", leading = {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = MarksyTheme.PrimaryEmerald, modifier = Modifier.size(MarksySize.IconSmall))
+                    }) { onAsk(exchange.question) }
+                    answer.link?.let { link -> Pill(link.label) { onOpen(link.open) } }
+                }
                 answer.basis?.let { Text(it, color = MarksyTheme.TextMuted, style = MarksyType.Caption) }
             }
         }
+    }
+}
+
+/** A round icon that says what kind of empty answer this is, so the line beside it can stay short. */
+@Composable
+private fun StatusBadge(status: TradingAsk.Status) {
+    val (icon, tint) = when (status) {
+        TradingAsk.Status.EMPTY -> Icons.Default.Inbox to MarksyTheme.TextSecondary
+        TradingAsk.Status.PROBLEM -> Icons.Default.CloudOff to MarksyTheme.Warning
+        TradingAsk.Status.SIGN_IN -> Icons.Default.Login to MarksyTheme.Info
+        TradingAsk.Status.LIMIT -> Icons.Default.EventBusy to MarksyTheme.TextSecondary
+        TradingAsk.Status.NOT_FOUND -> Icons.Default.SearchOff to MarksyTheme.TextSecondary
+        TradingAsk.Status.ADVICE -> Icons.Default.Shield to MarksyTheme.Info
+        TradingAsk.Status.GUIDE -> Icons.Default.AutoAwesome to MarksyTheme.PrimaryEmerald
+    }
+    Box(Modifier.size(MarksySize.Avatar).clip(CircleShape).background(MarksyTheme.SurfaceHigh), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(MarksySize.Icon))
     }
 }
 
@@ -227,9 +263,15 @@ private fun AnswerRow(row: TradingAsk.Row, onOpen: (TradingAsk.Open) -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MarksySpace.Inner)) {
             row.tag?.let { MarksyBadge(it, MarksyTheme.TextSecondary, MarksyTheme.SurfaceHigh) }
+            val by = row.by?.takeIf { it.isNotBlank() }
             if (open is TradingAsk.Open.Stock) SymbolChip(row.title)
-            else Text(row.title, color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Text(row.by.orEmpty(), color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // Owner 2026-12-05: a strategy's name is never cut; without a "by" beside it, it takes the row and wraps.
+            else Text(
+                row.title, color = MarksyTheme.TextPrimary, style = MarksyType.Small, fontWeight = FontWeight.Medium,
+                maxLines = if (by == null) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = by == null)
+            )
+            if (by != null) Text(by, color = MarksyTheme.TextSecondary, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            else if (open is TradingAsk.Open.Stock) Spacer(Modifier.weight(1f))
             row.value?.let { v ->
                 val signed = v.startsWith("+") || v.startsWith("-") || v.startsWith(MarksyFormat.MINUS)
                 VerdictPill(v, row.tone, up = if (!signed) null else when (row.tone) { TrackTone.POSITIVE -> true; TrackTone.NEGATIVE -> false; else -> null }, small = true)

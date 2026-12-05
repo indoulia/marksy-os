@@ -526,7 +526,7 @@ private fun FollowCard(f: PracticeFollowDto) {
                 size = MarksySize.Avatar, iconSize = MarksySize.IconSmall
             )
             Column(Modifier.weight(1f)) {
-                Text(f.label, color = if (f.active) MarksyTheme.TextPrimary else MarksyTheme.TextSecondary, style = MarksyType.Subhead, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(f.label, color = if (f.active) MarksyTheme.TextPrimary else MarksyTheme.TextSecondary, style = MarksyType.Subhead, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(followLine(f), color = MarksyTheme.TextMuted, style = MarksyType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             VerdictPill(PracticeGlance.result(f), small = true)
