@@ -93,7 +93,7 @@ fun LoginScreen(authRepository: AuthRepository, padding: PaddingValues, currentU
                         onSignedIn()
                     }.onFailure { error ->
                         if (useSaved) keepSaved = authRepository.hasSavedPassword()
-                        errorMessage = error.message ?: "Sign in failed. Try again."
+                        errorMessage = com.marksy.os.gateway.signInProblem(error)
                     }
                 }
             },

@@ -128,7 +128,7 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?, private
             try {
                 if (follow) Follows.followed(_followed.value, key, c.follow(key)) else Follows.keys(c.unfollow(key))
             } catch (limit: MarketApiException) {
-                throw if (limit.status == 422) MarketApiException(Follows.LIMIT_TEXT, 422) else limit
+                throw if (limit.status == 422) MarketApiException(Follows.LIMIT_TEXT, 422, serverMessage = Follows.LIMIT_TEXT) else limit
             }
         }
         _followed.value = if (result is MarketDataState.Loaded) result.value else Follows.toggled(_followed.value, key, !follow)
@@ -218,6 +218,12 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?, private
         else -> null
     }
 
+    // A 4xx refusal's own message is written for people (the follow limit); anything else is ours to word.
+    private fun loadFailed(error: IOException): MarketDataState<Nothing> {
+        val api = error as? MarketApiException ?: return MarketDataState.Error(LOAD_FAILED)
+        return MarketDataState.Error(api.serverMessage?.takeIf { api.status != null && api.status in 400..499 } ?: LOAD_FAILED)
+    }
+
     /** The Overview freshness footer's source. `Stale` here means the feed's own reported
      * `feedState`/`fallbackActive` say it is degraded — never a client-invented age threshold. */
     suspend fun liveFeedHealth(): MarketDataState<LiveFeedHealthDto> {
@@ -230,9 +236,9 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?, private
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: IOException) {
-                MarketDataState.Error(error.message ?: "Market feed health unavailable")
+                MarketDataState.Error(LOAD_FAILED)
             } catch (error: JSONException) {
-                MarketDataState.Error(error.message ?: "Market feed health unavailable")
+                MarketDataState.Error(LOAD_FAILED)
             }
         }
     }
@@ -256,15 +262,17 @@ class MarketIntelligenceRepository(private val client: MarketApiClient?, private
                 if (copy != null) copy(error)
                 else if (practice) PracticeCopy.of(error)
                 else if (backtest) RuleBacktestCopy.of(error)
-                else (if (ledger) ledgerCopy(error) else null) ?: MarketDataState.Error(error.message ?: "Market data unavailable")
+                else (if (ledger) ledgerCopy(error) else null) ?: loadFailed(error)
             } catch (error: JSONException) {
                 if (copy != null) copy(error)
-                else if (practice) PracticeCopy.of(error) else if (backtest) RuleBacktestCopy.of(error) else MarketDataState.Error(error.message ?: "Market data unavailable")
+                else if (practice) PracticeCopy.of(error) else if (backtest) RuleBacktestCopy.of(error) else MarketDataState.Error(LOAD_FAILED)
             }
         }
     }
 
     companion object {
+        // Owner 2026-12-05: a screen never shows the server's or the network's error text.
+        const val LOAD_FAILED = "Couldn't load this right now. Try again in a moment."
         // Shared across instances (screens each build their own) and kept even when the page is Empty.
         private val _latestScan = MutableStateFlow<LatestScanDto?>(null)
         /** The newest discovery scan seen behind Marksy's picks, for the Trading title note. */

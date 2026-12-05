@@ -81,7 +81,7 @@ class AuthRepository(private val client: AuthApiClient, private val store: AuthS
     /** Sign-in form's "Saved password": the remembered password for [userId], if there is one. */
     suspend fun loginWithSavedPassword(userId: String, remember: Boolean): Result<Unit> {
         val saved = store.rememberedCredentials()?.takeIf { it.first == userId }
-            ?: return Result.failure(AuthApiException("No saved password for $userId"))
+            ?: return Result.failure(AuthApiException(NO_SAVED_PASSWORD))
         return login(userId, saved.second, remember).onFailure { if (it is AuthApiException) store.forgetPassword() }
     }
 
@@ -162,3 +162,14 @@ class AuthRepository(private val client: AuthApiClient, private val store: AuthS
 
 /** `DELETE /me/account` as the Settings sheet tells it. */
 enum class AccountDeletion { DELETED, UNAVAILABLE, SIGN_IN_NEEDED, FAILED }
+
+const val NO_SAVED_PASSWORD = "No saved password on this device. Type your password."
+
+/** What the sign-in screen says for a failed sign-in; never the server's own text (owner 2026-12-05). */
+internal fun signInProblem(error: Throwable): String = when ((error as? AuthApiException)?.status) {
+    401, 403 -> "Wrong username or password."
+    429 -> "Too many tries. Wait a minute, then try again."
+    null -> com.marksy.os.market.PracticeCopy.UNREACHABLE
+    0 -> if (error.message == NO_SAVED_PASSWORD) NO_SAVED_PASSWORD else com.marksy.os.market.PracticeCopy.UNREACHABLE
+    else -> "Couldn't sign in. Check your username and password."
+}

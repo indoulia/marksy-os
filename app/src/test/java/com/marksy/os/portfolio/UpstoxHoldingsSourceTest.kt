@@ -39,7 +39,8 @@ class UpstoxHoldingsSourceTest {
     @Test fun signInStateDecidesTheResult(): Unit = runBlocking {
         assertTrue(UpstoxHoldingsSource({ null }) { error("must not call Upstox") }.fetch(0) is HoldingsResult.SignedOut)
         assertTrue(UpstoxHoldingsSource({ "t" }) { throw UpstoxAuthException("401") }.fetch(0) is HoldingsResult.SignedOut)
-        assertEquals(HoldingsResult.Failed("timeout"), UpstoxHoldingsSource({ "t" }) { throw IOException("timeout") }.fetch(0))
+        // Owner 2026-12-05: never the exception's own text on screen.
+        assertEquals(HoldingsResult.Failed(UpstoxHoldingsSource.UNREACHABLE), UpstoxHoldingsSource({ "t" }) { throw IOException("Upstox returned HTTP 500") }.fetch(0))
     }
 
     @Test fun upstoxIsTheOnlyLiveProvider() {
